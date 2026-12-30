@@ -282,6 +282,8 @@ export interface HudSnapshot {
   radarFlashAlpha: number;
   fare: ActiveFare | null;
   overshotDropoff: boolean;
+  cockpitLookActive: boolean;
+  cockpitLookYaw: number;
   boardingStatus: BoardingStatus | null;
   radioPickup: RadioPickupInfo | null;
   pendingDispatch: DispatchOffer | null;
@@ -321,6 +323,7 @@ declare global {
       triggerToastNow: (text: string, subtext?: string) => void;
       setSpeedKmh: (kmh: number) => void;
       setSteering: (val: number) => void;
+      setCockpitLook: (yawRad: number, pitchRad?: number) => void;
       getState: () => {
         screen: ScreenMode;
         cameraMode: CameraMode;
@@ -330,6 +333,7 @@ declare global {
         cash: number;
         hasFare: boolean;
         hasDialogue: boolean;
+        lookYaw: number;
         fps: number;
         drawCalls: number;
         selectedTaxi: TaxiModelId;

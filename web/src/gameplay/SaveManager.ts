@@ -33,7 +33,7 @@ export function createDefaultSave(): PlayerSaveData {
     lastMissionDate: getTodayKey(),
     missions: generateDailyMissions(0),
     settings: {
-      quality: 'medium',
+      quality: 'high',
       laneAssist: true,
       steerMode: 'wheel',
       volume: 0.75,

@@ -74,6 +74,7 @@ export class TrafficManager {
     playerSpeedMs: number,
     playerHalfW = 0.94,
     playerHalfL = 2.1,
+    skipPlayerCollision = false,
   ): {
     collided: boolean;
     nearMissCount: number;
@@ -115,7 +116,18 @@ export class TrafficManager {
           braking = true;
         }
       }
-      car.speedMs += (targetSpeed - car.speedMs) * Math.min(1, 2.2 * dt);
+
+      const laneX = LANE_CENTERS[car.lane];
+      // When taxi is stopped during passenger boarding, cars behind it smoothly slow down
+      if (skipPlayerCollision && Math.abs(playerLateralX - laneX) < playerHalfW + car.rig.halfWidth + 0.35) {
+        const gapToPlayer = car.worldZ - playerWorldZ;
+        if (gapToPlayer > 0 && gapToPlayer < car.rig.halfLength + playerHalfL + 14) {
+          targetSpeed = 0;
+          braking = true;
+        }
+      }
+
+      car.speedMs += (targetSpeed - car.speedMs) * Math.min(1, 2.8 * dt);
       car.worldZ -= car.speedMs * dt;
       car.rig.tailMat.color.setHex(braking ? 0xff4444 : 0xb91c1c);
 
@@ -151,30 +163,40 @@ export class TrafficManager {
         car.nearMissAwarded = false;
       }
 
-      const laneX = LANE_CENTERS[car.lane];
       const worldX = roadCurveX(car.worldZ) - playerCurveX + laneX;
       car.rig.root.position.set(worldX, 0, car.worldZ - playerWorldZ);
       car.rig.root.rotation.y = Math.atan(roadCurveSlope(car.worldZ));
 
-      // Collision check against player taxi
+      if (skipPlayerCollision) continue;
+
+      // Collision check against player taxi with clean minimum-penetration-axis separation
       const dx = playerLateralX - laneX;
-      const dz = Math.abs(playerWorldZ - car.worldZ);
+      const dz = playerWorldZ - car.worldZ; // >0 means player is behind (-Z is forward)
+      const absDx = Math.abs(dx);
+      const absDz = Math.abs(dz);
       const sumW = playerHalfW + car.rig.halfWidth - 0.16;
       const sumL = playerHalfL + car.rig.halfLength - 0.25;
 
-      if (Math.abs(dx) < sumW && dz < sumL) {
+      if (absDx < sumW && absDz < sumL) {
         if (car.hitCooldown <= 0) {
           car.hitCooldown = 0.7;
           collided = true;
-          collisionPushX = dx >= 0 ? 0.65 : -0.65;
-          collisionPushZ = 0.8;
+          const penX = sumW - absDx;
+          const penZ = sumL - absDz;
+          if (penX < penZ) {
+            collisionPushX = (dx >= 0 ? 1 : -1) * (penX + 0.28);
+            collisionPushZ = 0;
+          } else {
+            collisionPushX = 0;
+            collisionPushZ = (dz >= 0 ? 1 : -1) * (penZ + 0.45);
+          }
         }
       } else if (
         !car.nearMissAwarded &&
         playerSpeedMs > 14.5 && // > ~52 km/h
-        dz < sumL + 1.2 &&
-        Math.abs(dx) >= sumW &&
-        Math.abs(dx) < sumW + 1.25
+        absDz < sumL + 1.2 &&
+        absDx >= sumW &&
+        absDx < sumW + 1.25
       ) {
         car.nearMissAwarded = true;
         nearMissCount += 1;

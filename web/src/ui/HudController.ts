@@ -17,10 +17,191 @@ import type {
 
 type GarageTab = 'taxis' | 'upgrades' | 'style';
 
+type PxIconName =
+  | 'cash'
+  | 'star'
+  | 'rank'
+  | 'fuel'
+  | 'cam'
+  | 'pause'
+  | 'horn'
+  | 'flash'
+  | 'gear'
+  | 'gas'
+  | 'brake'
+  | 'left'
+  | 'right'
+  | 'play'
+  | 'garage'
+  | 'trophy'
+  | 'settings'
+  | 'sound'
+  | 'mute'
+  | 'radio'
+  | 'chat'
+  | 'door'
+  | 'radar'
+  | 'flame'
+  | 'receipt'
+  | 'back'
+  | 'refresh'
+  | 'home'
+  | 'sun'
+  | 'sunset'
+  | 'moon'
+  | 'center'
+  | 'plate'
+  | 'check';
+
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (ch) =>
     ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '"' ? '&quot;' : '&#39;',
   );
+}
+
+/** Crisp 12x12 pixel-art inline SVG icon (no blurred unicode emojis). */
+function pxIcon(name: PxIconName, size = 14): string {
+  const s = (paths: string) =>
+    `<svg class="pixel-icon" width="${size}" height="${size}" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true">${paths}</svg>`;
+
+  switch (name) {
+    case 'cash':
+      return s(
+        '<rect x="1" y="3" width="10" height="6" fill="#09090b"/><rect x="2" y="4" width="8" height="4" fill="#22c55e"/><rect x="5" y="4" width="2" height="4" fill="#facc15"/><rect x="3" y="5" width="1" height="2" fill="#86efac"/><rect x="8" y="5" width="1" height="2" fill="#86efac"/>',
+      );
+    case 'star':
+      return s(
+        '<rect x="5" y="1" width="2" height="2" fill="#facc15"/><rect x="4" y="3" width="4" height="2" fill="#facc15"/><rect x="1" y="4" width="10" height="2" fill="#facc15"/><rect x="2" y="6" width="8" height="2" fill="#eab308"/><rect x="3" y="8" width="2" height="2" fill="#eab308"/><rect x="7" y="8" width="2" height="2" fill="#eab308"/><rect x="2" y="10" width="2" height="1" fill="#ca8a04"/><rect x="8" y="10" width="2" height="1" fill="#ca8a04"/><rect x="5" y="3" width="1" height="2" fill="#fef08a"/>',
+      );
+    case 'rank':
+      return s(
+        '<rect x="3" y="1" width="6" height="3" fill="#0284c7"/><rect x="4" y="1" width="4" height="3" fill="#38bdf8"/><rect x="3" y="4" width="6" height="6" fill="#eab308"/><rect x="4" y="5" width="4" height="4" fill="#facc15"/><rect x="5" y="6" width="2" height="2" fill="#fef08a"/><rect x="4" y="10" width="4" height="1" fill="#a16207"/>',
+      );
+    case 'fuel':
+      return s(
+        '<rect x="2" y="2" width="6" height="9" fill="#09090b"/><rect x="3" y="3" width="4" height="7" fill="#ef4444"/><rect x="3" y="3" width="4" height="3" fill="#e0f2fe"/><rect x="8" y="4" width="2" height="1" fill="#94a3b8"/><rect x="9" y="4" width="1" height="5" fill="#94a3b8"/><rect x="8" y="8" width="2" height="1" fill="#94a3b8"/><rect x="2" y="10" width="7" height="1" fill="#cbd5e1"/>',
+      );
+    case 'cam':
+      return s(
+        '<rect x="4" y="2" width="4" height="2" fill="#cbd5e1"/><rect x="1" y="4" width="10" height="6" fill="#09090b"/><rect x="2" y="5" width="8" height="4" fill="#facc15"/><rect x="4" y="5" width="4" height="4" fill="#0f172a"/><rect x="5" y="6" width="2" height="2" fill="#38bdf8"/><rect x="8" y="5" width="1" height="1" fill="#ef4444"/>',
+      );
+    case 'pause':
+      return s(
+        '<rect x="2" y="2" width="3" height="8" fill="#f8fafc"/><rect x="7" y="2" width="3" height="8" fill="#f8fafc"/><rect x="2" y="9" width="3" height="1" fill="#94a3b8"/><rect x="7" y="9" width="3" height="1" fill="#94a3b8"/>',
+      );
+    case 'horn':
+      return s(
+        '<rect x="2" y="5" width="3" height="3" fill="#facc15"/><rect x="5" y="4" width="2" height="5" fill="#facc15"/><rect x="7" y="2" width="2" height="9" fill="#eab308"/><rect x="10" y="3" width="1" height="2" fill="#fef08a"/><rect x="10" y="7" width="1" height="2" fill="#fef08a"/>',
+      );
+    case 'flash':
+      return s(
+        '<rect x="4" y="1" width="4" height="2" fill="#fef08a"/><rect x="3" y="3" width="6" height="4" fill="#facc15"/><rect x="4" y="7" width="4" height="2" fill="#94a3b8"/><rect x="5" y="9" width="2" height="2" fill="#64748b"/><rect x="1" y="4" width="1" height="1" fill="#fef08a"/><rect x="10" y="4" width="1" height="1" fill="#fef08a"/>',
+      );
+    case 'gear':
+      return s(
+        '<rect x="5" y="1" width="2" height="3" fill="#facc15"/><rect x="4" y="2" width="4" height="2" fill="#eab308"/><rect x="5" y="4" width="2" height="5" fill="#e2e8f0"/><rect x="2" y="8" width="8" height="3" fill="#334155"/><rect x="3" y="9" width="6" height="1" fill="#64748b"/>',
+      );
+    case 'gas':
+      return s(
+        '<rect x="5" y="2" width="2" height="2" fill="#fef08a"/><rect x="3" y="4" width="6" height="2" fill="#fef08a"/><rect x="1" y="6" width="10" height="3" fill="#f8fafc"/>',
+      );
+    case 'brake':
+      return s(
+        '<rect x="1" y="3" width="10" height="3" fill="#f8fafc"/><rect x="3" y="6" width="6" height="2" fill="#fca5a5"/><rect x="5" y="8" width="2" height="2" fill="#fca5a5"/>',
+      );
+    case 'left':
+      return s(
+        '<rect x="6" y="2" width="2" height="8" fill="#f8fafc"/><rect x="4" y="3" width="2" height="6" fill="#f8fafc"/><rect x="2" y="5" width="2" height="2" fill="#facc15"/>',
+      );
+    case 'right':
+      return s(
+        '<rect x="4" y="2" width="2" height="8" fill="#f8fafc"/><rect x="6" y="3" width="2" height="6" fill="#f8fafc"/><rect x="8" y="5" width="2" height="2" fill="#facc15"/>',
+      );
+    case 'play':
+      return s(
+        '<rect x="3" y="2" width="2" height="8" fill="currentColor"/><rect x="5" y="3" width="2" height="6" fill="currentColor"/><rect x="7" y="4" width="2" height="4" fill="currentColor"/><rect x="9" y="5" width="1" height="2" fill="currentColor"/>',
+      );
+    case 'garage':
+      return s(
+        '<rect x="4" y="2" width="4" height="2" fill="#fef08a"/><rect x="2" y="4" width="8" height="4" fill="#facc15"/><rect x="3" y="5" width="6" height="2" fill="#38bdf8"/><rect x="1" y="7" width="10" height="2" fill="#eab308"/><rect x="2" y="9" width="2" height="2" fill="#09090b"/><rect x="8" y="9" width="2" height="2" fill="#09090b"/>',
+      );
+    case 'trophy':
+      return s(
+        '<rect x="2" y="2" width="8" height="4" fill="#facc15"/><rect x="1" y="2" width="1" height="2" fill="#eab308"/><rect x="10" y="2" width="1" height="2" fill="#eab308"/><rect x="3" y="6" width="6" height="2" fill="#eab308"/><rect x="5" y="8" width="2" height="2" fill="#facc15"/><rect x="3" y="10" width="6" height="1" fill="#a16207"/>',
+      );
+    case 'settings':
+      return s(
+        '<rect x="5" y="1" width="2" height="10" fill="#cbd5e1"/><rect x="1" y="5" width="10" height="2" fill="#cbd5e1"/><rect x="2" y="2" width="8" height="8" fill="#64748b"/><rect x="4" y="4" width="4" height="4" fill="#0f172a"/><rect x="5" y="5" width="2" height="2" fill="#facc15"/>',
+      );
+    case 'sound':
+      return s(
+        '<rect x="2" y="4" width="2" height="4" fill="#f8fafc"/><rect x="4" y="3" width="2" height="6" fill="#e2e8f0"/><rect x="6" y="2" width="1" height="8" fill="#cbd5e1"/><rect x="8" y="4" width="1" height="4" fill="#22c55e"/><rect x="10" y="2" width="1" height="8" fill="#4ade80"/>',
+      );
+    case 'mute':
+      return s(
+        '<rect x="2" y="4" width="2" height="4" fill="#94a3b8"/><rect x="4" y="3" width="2" height="6" fill="#64748b"/><rect x="7" y="4" width="1" height="1" fill="#ef4444"/><rect x="8" y="5" width="1" height="2" fill="#ef4444"/><rect x="9" y="4" width="1" height="1" fill="#ef4444"/><rect x="7" y="7" width="1" height="1" fill="#ef4444"/><rect x="9" y="7" width="1" height="1" fill="#ef4444"/>',
+      );
+    case 'radio':
+      return s(
+        '<rect x="8" y="1" width="1" height="3" fill="#facc15"/><rect x="2" y="4" width="8" height="7" fill="#09090b"/><rect x="3" y="5" width="6" height="5" fill="#475569"/><rect x="4" y="6" width="4" height="2" fill="#38bdf8"/><rect x="4" y="9" width="1" height="1" fill="#22c55e"/><rect x="7" y="9" width="1" height="1" fill="#ef4444"/>',
+      );
+    case 'chat':
+      return s(
+        '<rect x="1" y="2" width="10" height="7" fill="#38bdf8"/><rect x="2" y="3" width="8" height="5" fill="#e0f2fe"/><rect x="3" y="9" width="2" height="2" fill="#38bdf8"/><rect x="3" y="5" width="1" height="1" fill="#0284c7"/><rect x="5" y="5" width="2" height="1" fill="#0284c7"/><rect x="8" y="5" width="1" height="1" fill="#0284c7"/>',
+      );
+    case 'door':
+      return s(
+        '<rect x="2" y="1" width="8" height="10" fill="#09090b"/><rect x="3" y="2" width="6" height="8" fill="#eab308"/><rect x="4" y="3" width="4" height="3" fill="#38bdf8"/><rect x="7" y="7" width="1" height="1" fill="#09090b"/>',
+      );
+    case 'radar':
+      return s(
+        '<rect x="4" y="2" width="4" height="2" fill="#facc15"/><rect x="2" y="4" width="8" height="6" fill="#09090b"/><rect x="3" y="5" width="6" height="4" fill="#ef4444"/><rect x="5" y="6" width="2" height="2" fill="#fef08a"/>',
+      );
+    case 'flame':
+      return s(
+        '<rect x="5" y="1" width="2" height="2" fill="#fef08a"/><rect x="4" y="3" width="4" height="3" fill="#f97316"/><rect x="2" y="5" width="8" height="4" fill="#ef4444"/><rect x="4" y="6" width="4" height="3" fill="#facc15"/><rect x="3" y="9" width="6" height="2" fill="#f97316"/>',
+      );
+    case 'receipt':
+      return s(
+        '<rect x="2" y="1" width="8" height="10" fill="#f8fafc"/><rect x="3" y="3" width="6" height="1" fill="#0f172a"/><rect x="3" y="5" width="4" height="1" fill="#64748b"/><rect x="3" y="7" width="6" height="1" fill="#22c55e"/><rect x="3" y="9" width="3" height="1" fill="#0f172a"/>',
+      );
+    case 'back':
+      return s(
+        '<rect x="4" y="3" width="2" height="6" fill="#f8fafc"/><rect x="2" y="5" width="2" height="2" fill="#f8fafc"/><rect x="6" y="5" width="4" height="2" fill="#cbd5e1"/>',
+      );
+    case 'refresh':
+      return s(
+        '<rect x="3" y="2" width="6" height="2" fill="#facc15"/><rect x="2" y="4" width="2" height="4" fill="#facc15"/><rect x="8" y="4" width="2" height="4" fill="#eab308"/><rect x="3" y="8" width="6" height="2" fill="#eab308"/>',
+      );
+    case 'home':
+      return s(
+        '<rect x="5" y="1" width="2" height="2" fill="#ef4444"/><rect x="3" y="3" width="6" height="2" fill="#ef4444"/><rect x="1" y="5" width="10" height="1" fill="#b91c1c"/><rect x="2" y="6" width="8" height="5" fill="#f8fafc"/><rect x="5" y="8" width="2" height="3" fill="#0284c7"/>',
+      );
+    case 'sun':
+      return s(
+        '<rect x="4" y="4" width="4" height="4" fill="#facc15"/><rect x="5" y="1" width="2" height="2" fill="#fef08a"/><rect x="5" y="9" width="2" height="2" fill="#fef08a"/><rect x="1" y="5" width="2" height="2" fill="#fef08a"/><rect x="9" y="5" width="2" height="2" fill="#fef08a"/>',
+      );
+    case 'sunset':
+      return s(
+        '<rect x="3" y="4" width="6" height="4" fill="#f97316"/><rect x="4" y="2" width="4" height="2" fill="#facc15"/><rect x="1" y="8" width="10" height="2" fill="#7c2d12"/><rect x="2" y="9" width="8" height="1" fill="#fb923c"/>',
+      );
+    case 'moon':
+      return s(
+        '<rect x="4" y="2" width="4" height="8" fill="#fef08a"/><rect x="3" y="3" width="2" height="6" fill="#fde047"/><rect x="6" y="3" width="3" height="6" fill="#0f172a"/><rect x="8" y="2" width="1" height="1" fill="#e0f2fe"/>',
+      );
+    case 'center':
+      return s(
+        '<rect x="5" y="1" width="2" height="2" fill="#facc15"/><rect x="5" y="9" width="2" height="2" fill="#facc15"/><rect x="1" y="5" width="2" height="2" fill="#facc15"/><rect x="9" y="5" width="2" height="2" fill="#facc15"/><rect x="3" y="3" width="6" height="1" fill="#fef08a"/><rect x="3" y="8" width="6" height="1" fill="#fef08a"/><rect x="3" y="3" width="1" height="6" fill="#fef08a"/><rect x="8" y="3" width="1" height="6" fill="#fef08a"/><rect x="5" y="5" width="2" height="2" fill="#22d3ee"/>',
+      );
+    case 'plate':
+      return s(
+        '<rect x="1" y="3" width="10" height="6" fill="#f8fafc"/><rect x="1" y="3" width="2" height="6" fill="#0284c7"/><rect x="4" y="5" width="6" height="2" fill="#0f172a"/>',
+      );
+    case 'check':
+      return s(
+        '<rect x="9" y="3" width="2" height="2" fill="#4ade80"/><rect x="7" y="5" width="2" height="2" fill="#4ade80"/><rect x="5" y="7" width="2" height="2" fill="#22c55e"/><rect x="3" y="6" width="2" height="2" fill="#22c55e"/><rect x="1" y="4" width="2" height="2" fill="#22c55e"/>',
+      );
+  }
 }
 
 export class HudController {
@@ -35,9 +216,13 @@ export class HudController {
   private lastShiftSeq = -1;
   private latestSnapshot: HudSnapshot | null = null;
 
-  // Persistent multi-touch pointer IDs so steering + gas + brake + horn work concurrently
+  // Persistent multi-touch pointer IDs so steering + gas + brake + free-look work concurrently
   private wheelPointerId: number | null = null;
   private wheelCenterX = 0;
+  private lookPointerId: number | null = null;
+  private lastLookX = 0;
+  private lastLookY = 0;
+  private lastLookTapMs = 0;
   private gasPointers = new Set<number>();
   private brakePointers = new Set<number>();
   private btnLeftPointers = new Set<number>();
@@ -55,6 +240,8 @@ export class HudController {
   private lastToastId = -1;
 
   // Fast-updated refs inside persistent playing HUD
+  private cockpitLookPadEl: HTMLElement | null = null;
+  private lookResetBtnEl: HTMLButtonElement | null = null;
   private wheelPadEl: HTMLElement | null = null;
   private wheelSvgEl: SVGSVGElement | null = null;
   private speedValEl: HTMLElement | null = null;
@@ -119,6 +306,11 @@ export class HudController {
       if (e.code === 'KeyF') this.engine.flashLights();
       if (e.code === 'KeyR') this.engine.toggleGear();
       if (e.code === 'KeyE' || e.code === 'Space') this.engine.triggerContextAction();
+      if (this.latestSnapshot?.screen === 'playing' && this.latestSnapshot.cameraMode === 'cockpit') {
+        if (e.code === 'KeyQ') this.engine.addCockpitLookDelta(-0.18, 0);
+        if (e.code === 'KeyX') this.engine.addCockpitLookDelta(0.18, 0);
+        if (e.code === 'KeyV') this.engine.resetCockpitLook();
+      }
       if (e.code === 'Escape' && window.onAndroidBack) window.onAndroidBack();
       this.syncInputsFromKeys();
     });
@@ -153,6 +345,10 @@ export class HudController {
         this.wheelPadEl?.classList.remove('active');
         this.engine.setSteer(0);
       }
+      if (this.lookPointerId === e.pointerId) {
+        this.lookPointerId = null;
+        this.engine.setLookDragging(false);
+      }
       if (this.gasPointers.delete(e.pointerId)) {
         if (this.gasPointers.size === 0) {
           this.controlsLayerEl.querySelector('#btn-gas')?.classList.remove('active');
@@ -186,11 +382,19 @@ export class HudController {
         const normalized = Math.max(-1, Math.min(1, delta / 68));
         this.engine.setSteer(normalized);
       }
+      if (this.lookPointerId === e.pointerId) {
+        const dx = e.clientX - this.lastLookX;
+        const dy = e.clientY - this.lastLookY;
+        this.lastLookX = e.clientX;
+        this.lastLookY = e.clientY;
+        this.engine.addCockpitLookDelta(dx * 0.0085, -dy * 0.0065);
+      }
     });
   }
 
   private clearActivePointers(): void {
     this.wheelPointerId = null;
+    this.lookPointerId = null;
     this.wheelPadEl?.classList.remove('active');
     this.gasPointers.clear();
     this.brakePointers.clear();
@@ -220,10 +424,10 @@ export class HudController {
     // Avoid destroying the plate text input while the player is typing
     const isEditingPlate = document.activeElement?.id === 'plate-input' && snap.screen === 'garage';
 
-    // 1. Primary screen / persistent controls layer key
+    // 1. Primary screen / persistent controls layer key (cameraMode excluded so IC/DIS never drops held pedals!)
     const screenKey =
       snap.screen === 'playing'
-        ? `playing|${snap.save.settings.steerMode}|${snap.save.settings.cameraMode}`
+        ? `playing|${snap.save.settings.steerMode}`
         : [
             snap.screen,
             snap.screen === 'garage' ? this.garageTab : '',
@@ -320,6 +524,18 @@ export class HudController {
   }
 
   private updateFastPlayingHud(snap: HudSnapshot): void {
+    const isCockpit = snap.cameraMode === 'cockpit';
+    if (this.cockpitLookPadEl) {
+      this.cockpitLookPadEl.style.pointerEvents = isCockpit ? 'auto' : 'none';
+    }
+    if (this.lookResetBtnEl) {
+      this.lookResetBtnEl.style.display = isCockpit && snap.cockpitLookActive ? 'inline-flex' : 'none';
+    }
+    if (!isCockpit && this.lookPointerId !== null) {
+      this.lookPointerId = null;
+      this.engine.setLookDragging(false);
+    }
+
     if (this.wheelSvgEl) {
       this.wheelSvgEl.style.transform = `rotate(${(snap.steeringAngle * 92).toFixed(1)}deg)`;
     }
@@ -339,14 +555,16 @@ export class HudController {
       this.gearModeD.classList.toggle('active', snap.gearMode === 'D' && snap.speedKmh >= 1);
     }
     if (this.gearToggleBtnEl) {
-      this.gearToggleBtnEl.textContent = `VİTES ${snap.gearMode}`;
+      const txt = this.gearToggleBtnEl.querySelector('.btn-label');
+      if (txt) txt.textContent = `VİTES ${snap.gearMode}`;
       this.gearToggleBtnEl.classList.toggle('gear-r', snap.gearMode === 'R');
     }
     if (this.camToggleBtnEl) {
-      this.camToggleBtnEl.textContent = `📷 ${snap.cameraMode === 'cockpit' ? 'DIŞ' : 'İÇ'}`;
+      const txt = this.camToggleBtnEl.querySelector('.btn-label');
+      if (txt) txt.textContent = isCockpit ? 'DIŞ' : 'İÇ';
     }
 
-    // Trigger crisp CSS animation when automatic transmission shifts gears
+    // Trigger crisp pixel animation when automatic transmission shifts gears
     const seq = snap.lastGearShift?.seq ?? -1;
     if (this.gearBadgeEl && seq !== this.lastShiftSeq) {
       this.lastShiftSeq = seq;
@@ -387,7 +605,7 @@ export class HudController {
     }
     if (this.fuelTextEl) this.fuelTextEl.textContent = `%${snap.fuelPct}`;
     if (this.cashValEl) this.cashValEl.textContent = `${snap.cash} ₺`;
-    if (this.ratingValEl) this.ratingValEl.textContent = `★ ${snap.avgRating.toFixed(1)}`;
+    if (this.ratingValEl) this.ratingValEl.textContent = snap.avgRating.toFixed(1);
 
     if (this.leftCtxPillEl) {
       if (snap.fare) {
@@ -452,6 +670,8 @@ export class HudController {
   }
 
   private renderScreenLayer(snap: HudSnapshot): void {
+    this.cockpitLookPadEl = null;
+    this.lookResetBtnEl = null;
     this.wheelPadEl = null;
     this.wheelSvgEl = null;
     this.speedValEl = null;
@@ -493,11 +713,12 @@ export class HudController {
   }
 
   private renderMenu(snap: HudSnapshot): void {
+    const shiftIcon: Record<ShiftTime, PxIconName> = { day: 'sun', sunset: 'sunset', night: 'moon' };
     const shiftButtons = (['day', 'sunset', 'night'] as ShiftTime[])
       .map(
         (sh) => `
       <button class="shift-btn ${snap.shift === sh ? 'active' : ''}" data-shift="${sh}">
-        <div>${SHIFT_META[sh].badge} ${SHIFT_META[sh].label}</div>
+        <div class="btn-inline">${pxIcon(shiftIcon[sh], 13)} ${SHIFT_META[sh].label}</div>
         <div style="font-size:9px;opacity:.85">${sh === 'night' ? '+%30 Tarife' : sh === 'sunset' ? '+%10' : 'Normal'}</div>
       </button>`,
       )
@@ -512,27 +733,27 @@ export class HudController {
         <div class="checker-strip" style="margin-top:6px;max-width:260px"></div>
       </div>
       <div class="stats-strip">
-        <div class="pill cash">💵 ${snap.cash} ₺</div>
-        <div class="pill rating">★ ${snap.avgRating.toFixed(1)}</div>
-        <div class="pill">🎖 ${esc(snap.rankTitle)}</div>
+        <div class="pill cash">${pxIcon('cash', 14)} ${snap.cash} ₺</div>
+        <div class="pill rating">${pxIcon('star', 13)} ${snap.avgRating.toFixed(1)}</div>
+        <div class="pill">${pxIcon('rank', 13)} ${esc(snap.rankTitle)}</div>
       </div>
       <div class="screen-split">
         <div class="panel-right">
           <div class="panel-header">
             <h2>TAKSİ DURAĞI</h2>
-            <span class="pill" style="font-size:10px;padding:3px 7px">${esc(snap.save.plateText)}</span>
+            <span class="pill" style="font-size:10px;padding:3px 7px">${pxIcon('plate', 13)} ${esc(snap.save.plateText)}</span>
           </div>
           <div style="font-size:11px;color:#cbd5e1;font-weight:700">Vardiya Seç</div>
           <div class="shift-row">${shiftButtons}</div>
-          <button class="btn-primary" id="btn-play">▶ SEFERE ÇIK</button>
+          <button class="btn-primary btn-inline-lg" id="btn-play">${pxIcon('play', 16)} SEFERE ÇIK</button>
           <div class="menu-grid">
-            <button class="btn-secondary" id="btn-garage">🚖 Garaj</button>
-            <button class="btn-secondary" id="btn-missions">🏆 Görevler ${unclaimed > 0 ? `(${unclaimed})` : ''}</button>
-            <button class="btn-secondary" id="btn-settings">⚙ Ayarlar</button>
-            <button class="btn-secondary" id="btn-mute">${snap.save.settings.muted ? '🔇 Ses Kapalı' : '🔊 Ses Açık'}</button>
+            <button class="btn-secondary btn-inline" id="btn-garage">${pxIcon('garage', 14)} Garaj</button>
+            <button class="btn-secondary btn-inline" id="btn-missions">${pxIcon('trophy', 14)} Görevler ${unclaimed > 0 ? `(${unclaimed})` : ''}</button>
+            <button class="btn-secondary btn-inline" id="btn-settings">${pxIcon('settings', 14)} Ayarlar</button>
+            <button class="btn-secondary btn-inline" id="btn-mute">${pxIcon(snap.save.settings.muted ? 'mute' : 'sound', 14)} ${snap.save.settings.muted ? 'Ses Kapalı' : 'Ses Açık'}</button>
           </div>
           <div style="margin-top:auto;font-size:10px;color:#94a3b8;text-align:center">
-            ${snap.save.totalRides} Sefer • En İyi Makas x${snap.save.bestMakasCombo} • v1.2
+            ${snap.save.totalRides} Sefer • En İyi Makas x${snap.save.bestMakasCombo} • v1.3
           </div>
         </div>
       </div>
@@ -602,10 +823,10 @@ export class HudController {
           ${ORNAMENTS.map((o) => {
             const owned = snap.save.ownedOrnaments.includes(o.id);
             const active = snap.save.ornament === o.id;
-            const label = active ? '✓ ' : owned ? '' : `(${o.cost}₺) `;
+            const label = active ? `${pxIcon('check', 11)} ` : owned ? '' : `(${o.cost}₺) `;
             return `
             <button class="toggle-chip ${active ? 'active' : ''}" data-orn="${o.id}">
-              ${o.icon} ${esc(o.label)} ${label}
+              ${esc(o.label)} ${label}
             </button>`;
           }).join('')}
         </div>
@@ -614,7 +835,7 @@ export class HudController {
           ${HORNS.map((h) => {
             const owned = snap.save.ownedHorns.includes(h.id);
             const active = snap.save.horn === h.id;
-            const label = active ? '✓' : owned ? 'TAK' : `${h.cost}₺`;
+            const label = active ? pxIcon('check', 11) : owned ? 'TAK' : `${h.cost}₺`;
             return `
             <button class="toggle-chip ${active ? 'active' : ''}" data-horn="${h.id}">
               ${esc(h.label)} • ${label}
@@ -626,18 +847,18 @@ export class HudController {
 
     this.controlsLayerEl.innerHTML = `
       <div class="left-brand">
-        <div class="game-title" style="font-size:26px">GARAJ &amp; MODİFİYE</div>
+        <div class="game-title" style="font-size:24px">GARAJ &amp; MODİFİYE</div>
         <div class="game-subtitle">Canlı 3D Önizleme</div>
       </div>
       <div class="stats-strip">
-        <div class="pill cash">💵 ${snap.cash} ₺</div>
-        <div class="pill">${esc(snap.save.plateText)}</div>
+        <div class="pill cash">${pxIcon('cash', 14)} ${snap.cash} ₺</div>
+        <div class="pill">${pxIcon('plate', 13)} ${esc(snap.save.plateText)}</div>
       </div>
       <div class="screen-split">
         <div class="panel-right wide">
           <div class="panel-header">
             <h2>TAKSİ FİLOSU</h2>
-            <button class="btn-secondary" id="btn-back" style="padding:5px 10px">← Geri</button>
+            <button class="btn-secondary btn-inline" id="btn-back" style="padding:5px 10px">${pxIcon('back', 13)} Geri</button>
           </div>
           <div class="tab-row">
             <button class="tab-btn ${this.garageTab === 'taxis' ? 'active' : ''}" data-gtab="taxis">Taksiler</button>
@@ -711,7 +932,7 @@ export class HudController {
       <div class="modal-backdrop">
         <div class="modal-card">
           <div class="panel-header">
-            <h2>🏆 GÜNLÜK GÖREVLER</h2>
+            <h2 class="btn-inline">${pxIcon('trophy', 16)} GÜNLÜK GÖREVLER</h2>
             <button class="btn-secondary" id="btn-close">Kapat</button>
           </div>
           <div class="checker-strip"></div>
@@ -734,7 +955,7 @@ export class HudController {
       <div class="modal-backdrop">
         <div class="modal-card">
           <div class="panel-header">
-            <h2>⚙ AYARLAR</h2>
+            <h2 class="btn-inline">${pxIcon('settings', 16)} AYARLAR</h2>
             <button class="btn-secondary" id="btn-close">Kapat</button>
           </div>
           <div class="checker-strip"></div>
@@ -798,12 +1019,12 @@ export class HudController {
           <h2 style="color:#facc15;font-size:20px">DURAKLATILDI</h2>
           <div class="checker-strip"></div>
           <div style="font-size:12px;color:#cbd5e1">${esc(snap.district.name)} • Kasa: <strong>${snap.cash} ₺</strong></div>
-          <button class="btn-primary" id="btn-resume">▶ DEVAM ET</button>
+          <button class="btn-primary btn-inline-lg" id="btn-resume">${pxIcon('play', 15)} DEVAM ET</button>
           <div class="menu-grid">
-            <button class="btn-secondary" id="btn-restart">↻ Yeniden</button>
-            <button class="btn-secondary" id="btn-settings">⚙ Ayarlar</button>
+            <button class="btn-secondary btn-inline" id="btn-restart">${pxIcon('refresh', 13)} Yeniden</button>
+            <button class="btn-secondary btn-inline" id="btn-settings">${pxIcon('settings', 13)} Ayarlar</button>
           </div>
-          <button class="btn-secondary" id="btn-home">🏠 Ana Menüye Dön</button>
+          <button class="btn-secondary btn-inline-lg" id="btn-home">${pxIcon('home', 14)} Ana Menüye Dön</button>
         </div>
       </div>`;
 
@@ -821,7 +1042,7 @@ export class HudController {
       <div class="modal-backdrop">
         <div class="modal-card" style="width:min(390px,86vw)">
           <div class="panel-header">
-            <h2>🧾 SEFER FİŞİ</h2>
+            <h2 class="btn-inline">${pxIcon('receipt', 16)} SEFER FİŞİ</h2>
             <span style="color:#fbbf24;font-weight:900;font-size:15px">${starStr} ${r.stars.toFixed(1)}</span>
           </div>
           <div class="checker-strip"></div>
@@ -842,7 +1063,7 @@ export class HudController {
             <span>TOPLAM KAZANÇ</span>
             <span>+${r.totalEarned} ₺</span>
           </div>
-          <button class="btn-primary" id="btn-next-ride">YENİ YOLCU ARA ▶</button>
+          <button class="btn-primary btn-inline-lg" id="btn-next-ride">YENİ YOLCU ARA ${pxIcon('play', 14)}</button>
         </div>
       </div>`;
 
@@ -855,31 +1076,75 @@ export class HudController {
       snap.save.settings.steerMode === 'wheel'
         ? `
           <div class="wheel-pad" id="wheel-pad">
-            <svg class="wheel-svg" id="wheel-svg" viewBox="0 0 120 120" aria-label="Direksiyon">
-              <circle cx="60" cy="60" r="49" fill="none" stroke="#0f172a" stroke-width="18"/>
-              <circle cx="60" cy="60" r="49" fill="none" stroke="#475569" stroke-width="11"/>
-              <circle cx="60" cy="60" r="49" fill="none" stroke="#94a3b8" stroke-width="2" opacity="0.45"/>
-              <rect x="52" y="3" width="16" height="17" rx="4" fill="#facc15" stroke="#0f172a" stroke-width="2"/>
-              <rect x="4" y="45" width="12" height="30" rx="5" fill="#1e293b" stroke="#facc15" stroke-width="1.5"/>
-              <rect x="104" y="45" width="12" height="30" rx="5" fill="#1e293b" stroke="#facc15" stroke-width="1.5"/>
-              <line x1="16" y1="60" x2="104" y2="60" stroke="#334155" stroke-width="13" stroke-linecap="round"/>
-              <line x1="60" y1="60" x2="60" y2="105" stroke="#334155" stroke-width="13" stroke-linecap="round"/>
-              <circle cx="60" cy="60" r="17" fill="#0f172a" stroke="#facc15" stroke-width="3.5"/>
-              <text x="60" y="64" text-anchor="middle" fill="#facc15" font-size="9.5" font-weight="900">TKS</text>
+            <svg class="wheel-svg" id="wheel-svg" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-label="Direksiyon">
+              <!-- Outer dark pixel rim -->
+              <rect x="9" y="1" width="14" height="3" fill="#09090b"/>
+              <rect x="5" y="3" width="5" height="3" fill="#09090b"/>
+              <rect x="22" y="3" width="5" height="3" fill="#09090b"/>
+              <rect x="3" y="5" width="3" height="5" fill="#09090b"/>
+              <rect x="26" y="5" width="3" height="5" fill="#09090b"/>
+              <rect x="1" y="9" width="4" height="14" fill="#09090b"/>
+              <rect x="27" y="9" width="4" height="14" fill="#09090b"/>
+              <rect x="3" y="22" width="3" height="5" fill="#09090b"/>
+              <rect x="26" y="22" width="3" height="5" fill="#09090b"/>
+              <rect x="5" y="26" width="5" height="3" fill="#09090b"/>
+              <rect x="22" y="26" width="5" height="3" fill="#09090b"/>
+              <rect x="9" y="28" width="14" height="3" fill="#09090b"/>
+              <!-- Chunky steering rim grip -->
+              <rect x="10" y="2" width="12" height="3" fill="#334155"/>
+              <rect x="6" y="4" width="5" height="3" fill="#334155"/>
+              <rect x="21" y="4" width="5" height="3" fill="#334155"/>
+              <rect x="4" y="6" width="3" height="5" fill="#475569"/>
+              <rect x="25" y="6" width="3" height="5" fill="#475569"/>
+              <rect x="2" y="10" width="3" height="12" fill="#475569"/>
+              <rect x="27" y="10" width="3" height="12" fill="#475569"/>
+              <rect x="4" y="21" width="3" height="5" fill="#1e293b"/>
+              <rect x="25" y="21" width="3" height="5" fill="#1e293b"/>
+              <rect x="6" y="25" width="5" height="3" fill="#1e293b"/>
+              <rect x="21" y="25" width="5" height="3" fill="#1e293b"/>
+              <rect x="10" y="27" width="12" height="3" fill="#1e293b"/>
+              <!-- Rim top highlight pixels -->
+              <rect x="10" y="2" width="12" height="1" fill="#64748b"/>
+              <rect x="2" y="11" width="1" height="9" fill="#64748b"/>
+              <rect x="29" y="11" width="1" height="9" fill="#64748b"/>
+              <!-- Yellow top centering marker -->
+              <rect x="14" y="1" width="4" height="5" fill="#09090b"/>
+              <rect x="15" y="2" width="2" height="3" fill="#facc15"/>
+              <!-- Side thumb grip blocks -->
+              <rect x="1" y="13" width="5" height="6" fill="#09090b"/>
+              <rect x="2" y="14" width="3" height="4" fill="#facc15"/>
+              <rect x="26" y="13" width="5" height="6" fill="#09090b"/>
+              <rect x="27" y="14" width="3" height="4" fill="#facc15"/>
+              <!-- Pixel spokes -->
+              <rect x="5" y="14" width="22" height="4" fill="#09090b"/>
+              <rect x="5" y="15" width="22" height="2" fill="#475569"/>
+              <rect x="14" y="16" width="4" height="12" fill="#09090b"/>
+              <rect x="15" y="16" width="2" height="11" fill="#334155"/>
+              <!-- Center horn boss -->
+              <rect x="11" y="11" width="10" height="10" fill="#09090b"/>
+              <rect x="12" y="12" width="8" height="8" fill="#facc15"/>
+              <rect x="13" y="13" width="6" height="6" fill="#0f172a"/>
+              <!-- Crisp pixel T emblem & taxi checker accent -->
+              <rect x="13" y="13" width="1" height="1" fill="#facc15"/>
+              <rect x="15" y="13" width="1" height="1" fill="#facc15"/>
+              <rect x="17" y="13" width="1" height="1" fill="#facc15"/>
+              <rect x="13" y="15" width="6" height="1" fill="#facc15"/>
+              <rect x="15" y="16" width="2" height="3" fill="#fef08a"/>
             </svg>
           </div>`
         : `
           <div class="steer-buttons">
-            <button class="steer-btn" id="btn-steer-l">◀</button>
-            <button class="steer-btn" id="btn-steer-r">▶</button>
+            <button class="steer-btn" id="btn-steer-l" aria-label="Sola Dön">${pxIcon('left', 26)}</button>
+            <button class="steer-btn" id="btn-steer-r" aria-label="Sağa Dön">${pxIcon('right', 26)}</button>
           </div>`;
 
     this.controlsLayerEl.innerHTML = `
-      ${isCockpit ? '<div class="glance-zone left" id="glance-l"></div><div class="glance-zone right" id="glance-r"></div>' : ''}
+      <div class="cockpit-look-pad" id="cockpit-look-pad" style="pointer-events:${isCockpit ? 'auto' : 'none'}"></div>
+      <button class="hud-icon-btn look-reset-btn" id="btn-look-reset" style="display:${isCockpit && snap.cockpitLookActive ? 'inline-flex' : 'none'}">${pxIcon('center', 13)} ORTALA</button>
       <div class="hud-top">
         <div class="hud-group">
           <div class="pill cash" id="cash-val">${snap.cash} ₺</div>
-          <div class="pill rating" id="rating-val">★ ${snap.avgRating.toFixed(1)}</div>
+          <div class="pill rating">${pxIcon('star', 12)} <span id="rating-val">${snap.avgRating.toFixed(1)}</span></div>
           <div class="pill" id="left-ctx-pill">${esc(snap.district.shortName)}</div>
         </div>
 
@@ -891,12 +1156,12 @@ export class HudController {
 
         <div class="hud-group">
           <div class="pill">
-            <span>⛽</span>
+            ${pxIcon('fuel', 13)}
             <div class="mini-bar"><div class="mini-bar-fill" id="fuel-fill" style="width:${snap.fuelPct}%;background:#22c55e"></div></div>
             <span id="fuel-text">%${snap.fuelPct}</span>
           </div>
-          <button class="hud-icon-btn accent" id="btn-cam">📷 ${isCockpit ? 'DIŞ' : 'İÇ'}</button>
-          <button class="hud-icon-btn" id="btn-pause">⏸</button>
+          <button class="hud-icon-btn accent" id="btn-cam">${pxIcon('cam', 13)} <span class="btn-label">${isCockpit ? 'DIŞ' : 'İÇ'}</span></button>
+          <button class="hud-icon-btn" id="btn-pause" aria-label="Duraklat">${pxIcon('pause', 13)}</button>
         </div>
       </div>
 
@@ -926,17 +1191,19 @@ export class HudController {
       <div class="controls-right">
         <div class="aux-stack">
           <div class="aux-row">
-            <button class="aux-btn ${snap.gearMode === 'R' ? 'gear-r' : ''}" id="btn-gear">VİTES ${snap.gearMode}</button>
-            <button class="aux-btn" id="btn-flash">💡 SELEKTÖR</button>
+            <button class="aux-btn ${snap.gearMode === 'R' ? 'gear-r' : ''}" id="btn-gear">${pxIcon('gear', 12)} <span class="btn-label">VİTES ${snap.gearMode}</span></button>
+            <button class="aux-btn" id="btn-flash">${pxIcon('flash', 12)} <span>SELEKTÖR</span></button>
           </div>
-          <button class="aux-btn" id="btn-horn">📢 KORNA</button>
+          <button class="aux-btn" id="btn-horn">${pxIcon('horn', 12)} <span>KORNA</span></button>
         </div>
-        <button class="pedal-btn pedal-brake" id="btn-brake"><span>▼</span><span>FREN</span></button>
-        <button class="pedal-btn pedal-gas" id="btn-gas"><span>▲</span><span>GAZ</span></button>
+        <button class="pedal-btn pedal-brake" id="btn-brake">${pxIcon('brake', 18)}<span>FREN</span></button>
+        <button class="pedal-btn pedal-gas" id="btn-gas">${pxIcon('gas', 20)}<span>GAZ</span></button>
       </div>
     `;
 
     // Cache fast DOM references once per persistent HUD shell mount
+    this.cockpitLookPadEl = this.controlsLayerEl.querySelector('#cockpit-look-pad');
+    this.lookResetBtnEl = this.controlsLayerEl.querySelector('#btn-look-reset');
     this.wheelPadEl = this.controlsLayerEl.querySelector('#wheel-pad');
     this.wheelSvgEl = this.controlsLayerEl.querySelector('#wheel-svg');
     this.speedValEl = this.controlsLayerEl.querySelector('#speed-val');
@@ -968,10 +1235,31 @@ export class HudController {
       }
     };
 
+    // Full-screen cockpit free-look drag pad (works concurrently with steering & pedals!)
+    const lookPad = this.cockpitLookPadEl;
+    lookPad?.addEventListener('pointerdown', (e) => {
+      if (this.latestSnapshot?.cameraMode !== 'cockpit') return;
+      if (this.lookPointerId !== null) return;
+      e.preventDefault();
+      this.lookPointerId = e.pointerId;
+      this.lastLookX = e.clientX;
+      this.lastLookY = e.clientY;
+      tryCapture(lookPad, e.pointerId);
+      const now = performance.now();
+      if (now - this.lastLookTapMs < 280) {
+        this.lastLookTapMs = 0;
+        this.engine.resetCockpitLook();
+      } else {
+        this.lastLookTapMs = now;
+        this.engine.setLookDragging(true);
+      }
+    });
+
     // Bind persistent multi-touch controls with guarded pointer capture
     const wheelPad = this.wheelPadEl;
     wheelPad?.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      e.stopPropagation();
       this.wheelPointerId = e.pointerId;
       wheelPad.classList.add('active');
       tryCapture(wheelPad, e.pointerId);
@@ -984,6 +1272,7 @@ export class HudController {
     const steerR = this.controlsLayerEl.querySelector('#btn-steer-r') as HTMLElement | null;
     steerL?.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      e.stopPropagation();
       this.btnLeftPointers.add(e.pointerId);
       tryCapture(steerL, e.pointerId);
       steerL.classList.add('active');
@@ -991,6 +1280,7 @@ export class HudController {
     });
     steerR?.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      e.stopPropagation();
       this.btnRightPointers.add(e.pointerId);
       tryCapture(steerR, e.pointerId);
       steerR.classList.add('active');
@@ -1000,6 +1290,7 @@ export class HudController {
     const gasBtn = this.controlsLayerEl.querySelector('#btn-gas') as HTMLElement | null;
     gasBtn?.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      e.stopPropagation();
       this.gasPointers.add(e.pointerId);
       tryCapture(gasBtn, e.pointerId);
       gasBtn.classList.add('active');
@@ -1009,36 +1300,34 @@ export class HudController {
     const brakeBtn = this.controlsLayerEl.querySelector('#btn-brake') as HTMLElement | null;
     brakeBtn?.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      e.stopPropagation();
       this.brakePointers.add(e.pointerId);
       tryCapture(brakeBtn, e.pointerId);
       brakeBtn.classList.add('active');
       this.engine.setBrake(1);
     });
 
-    // Side-mirror glance hold zones
-    const glL = this.controlsLayerEl.querySelector('#glance-l');
-    const glR = this.controlsLayerEl.querySelector('#glance-r');
-    glL?.addEventListener('pointerdown', () => this.engine.setGlance(-1));
-    glL?.addEventListener('pointerup', () => this.engine.setGlance(0));
-    glL?.addEventListener('pointercancel', () => this.engine.setGlance(0));
-    glL?.addEventListener('pointerleave', () => this.engine.setGlance(0));
-    glR?.addEventListener('pointerdown', () => this.engine.setGlance(1));
-    glR?.addEventListener('pointerup', () => this.engine.setGlance(0));
-    glR?.addEventListener('pointercancel', () => this.engine.setGlance(0));
-    glR?.addEventListener('pointerleave', () => this.engine.setGlance(0));
-
-    this.controlsLayerEl.querySelector('#btn-cam')?.addEventListener('click', () => this.engine.toggleCamera());
-    this.controlsLayerEl.querySelector('#btn-pause')?.addEventListener('click', () => this.engine.setScreen('paused'));
-    this.controlsLayerEl.querySelector('#btn-horn')?.addEventListener('click', () => this.engine.honk());
-    this.controlsLayerEl.querySelector('#btn-flash')?.addEventListener('click', () => this.engine.flashLights());
-    this.controlsLayerEl.querySelector('#btn-gear')?.addEventListener('click', () => this.engine.toggleGear());
+    // Multi-touch instant pointerdown on HUD buttons (never interrupts held pedals!)
+    const bindInstant = (sel: string, fn: () => void) => {
+      this.controlsLayerEl.querySelector(sel)?.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        fn();
+      });
+    };
+    bindInstant('#btn-look-reset', () => this.engine.resetCockpitLook());
+    bindInstant('#btn-cam', () => this.engine.toggleCamera());
+    bindInstant('#btn-pause', () => this.engine.setScreen('paused'));
+    bindInstant('#btn-horn', () => this.engine.honk());
+    bindInstant('#btn-flash', () => this.engine.flashLights());
+    bindInstant('#btn-gear', () => this.engine.toggleGear());
   }
 
   private renderAlertsLayer(snap: HudSnapshot): void {
     const boardingHtml = snap.boardingStatus
       ? `
         <div class="boarding-pill ${snap.boardingStatus.phase}">
-          <div>🚪 ${esc(snap.boardingStatus.passengerName)} ${snap.boardingStatus.phase === 'pickup' ? 'biniyor...' : 'iniyor...'}</div>
+          <div class="btn-inline">${pxIcon('door', 13)} ${esc(snap.boardingStatus.passengerName)} ${snap.boardingStatus.phase === 'pickup' ? 'biniyor...' : 'iniyor...'}</div>
           <div class="boarding-bar"><div class="boarding-bar-fill" id="boarding-fill" style="width:${Math.round(snap.boardingStatus.progress * 100)}%"></div></div>
         </div>`
       : '';
@@ -1048,8 +1337,8 @@ export class HudController {
       : `
       <div class="floating-alerts">
         ${boardingHtml}
-        ${!snap.boardingStatus && snap.radarAheadMeters !== null ? `<div class="radar-pill">📷 RADAR ${snap.radarAheadMeters}m • MAX ${snap.speedLimit}</div>` : ''}
-        ${!snap.boardingStatus && snap.makasCombo >= 2 && snap.makasTimer > 0 ? `<div class="makas-badge">🔥 MAKAS x${snap.makasCombo}</div>` : ''}
+        ${!snap.boardingStatus && snap.radarAheadMeters !== null ? `<div class="radar-pill btn-inline">${pxIcon('radar', 12)} RADAR ${snap.radarAheadMeters}m • MAX ${snap.speedLimit}</div>` : ''}
+        ${!snap.boardingStatus && snap.makasCombo >= 2 && snap.makasTimer > 0 ? `<div class="makas-badge btn-inline">${pxIcon('flame', 13)} MAKAS x${snap.makasCombo}</div>` : ''}
         ${
           !snap.boardingStatus && snap.notification
             ? `<div class="toast-banner ${snap.notification.kind}">
@@ -1063,7 +1352,7 @@ export class HudController {
     const oofHtml = snap.outOfFuelPrompt
       ? `
         <div class="fuel-rescue">
-          <div style="font-size:15px;font-weight:900;color:#ef4444">⛽ YAKIT BİTTİ!</div>
+          <div class="btn-inline" style="font-size:15px;font-weight:900;color:#ef4444">${pxIcon('fuel', 16)} YAKIT BİTTİ!</div>
           <div style="font-size:12px;color:#cbd5e1;margin-top:4px">Yol yardımı bidon getirsin mi?</div>
           <button id="btn-rescue">90 ₺ • %45 YAKIT AL</button>
         </div>`
@@ -1102,10 +1391,10 @@ export class HudController {
     this.dispatchHostEl.innerHTML = `
       <div class="dispatch-card">
         <div class="dispatch-head">
-          <span>📻 TELSİZ ÇAĞRI ${d.isVip ? '• VIP' : ''}</span>
+          <span class="btn-inline">${pxIcon('radio', 13)} TELSİZ ÇAĞRI ${d.isVip ? '• VIP' : ''}</span>
           <span class="dispatch-sec" id="disp-sec">${Math.ceil(d.remainingSec)}s</span>
         </div>
-        <div class="dispatch-title">${esc(d.passengerName)} <span style="font-size:10px;opacity:.85">• ${ARCHETYPE_INFO[d.archetype].icon} ${ARCHETYPE_INFO[d.archetype].label}</span></div>
+        <div class="dispatch-title">${esc(d.passengerName)} <span style="font-size:10px;opacity:.85">• ${ARCHETYPE_INFO[d.archetype].label}</span></div>
         <div class="dispatch-sub">→ ${esc(d.destination)} (${d.distanceMeters}m)${d.bonusTip > 0 ? ` • +${d.bonusTip}₺` : ''}</div>
         <div class="dispatch-timer"><div class="dispatch-timer-fill" id="disp-fill" style="width:${pct.toFixed(1)}%"></div></div>
         <div class="dispatch-actions">
@@ -1141,7 +1430,7 @@ export class HudController {
     const pct = Math.max(0, Math.min(100, (dlg.remaining / Math.max(1, dlg.expiresIn)) * 100));
     this.dialogueHostEl.innerHTML = `
       <div class="dialogue-card">
-        <div class="dialogue-speaker">💬 ${esc(dlg.speaker)}</div>
+        <div class="dialogue-speaker btn-inline">${pxIcon('chat', 13)} ${esc(dlg.speaker)}</div>
         <div class="dialogue-q">“${esc(dlg.question)}”</div>
         <div class="dialogue-timer"><div class="dialogue-timer-fill" id="dlg-fill" style="width:${pct.toFixed(1)}%"></div></div>
         <div class="dialogue-opts">

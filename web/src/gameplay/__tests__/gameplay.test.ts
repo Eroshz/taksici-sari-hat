@@ -250,6 +250,10 @@ describe('SaveManager', () => {
     expect(loaded.ownedHorns).toContain('dual');
     expect(loaded.ownedHorns).toContain('standard');
   });
+
+  it('defaults graphics quality to high for crisp textures', () => {
+    expect(createDefaultSave().settings.quality).toBe('high');
+  });
 });
 
 describe('AutomaticTransmissionHysteresis', () => {

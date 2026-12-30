@@ -210,9 +210,7 @@ export class WorldChunkManager {
       post.position.y = 1.8;
       const panel = new THREE.Mesh(
         this.signPanelGeo,
-        new THREE.MeshBasicMaterial({
-          map: this.textures.getRoadSignTexture(`${nextDist.speedLimit}`, 'RADAR İLERİDE', '#0284C7'),
-        }),
+        this.meshes.getCachedRoadSignMat(`${nextDist.speedLimit}`, 'RADAR İLERİDE', '#0284C7', false),
       );
       panel.position.set(0, 3.6, 0.12);
       signPost.add(post, panel);
@@ -276,10 +274,7 @@ export class WorldChunkManager {
       if (index % 5 === 2) {
         const sign = new THREE.Mesh(
           this.districtSignGeo,
-          new THREE.MeshBasicMaterial({
-            map: this.textures.getRoadSignTexture(district.shortName, `HIZ ${district.speedLimit}`, district.signColor),
-            side: THREE.DoubleSide,
-          }),
+          this.meshes.getCachedRoadSignMat(district.shortName, `HIZ ${district.speedLimit}`, district.signColor, true),
         );
         sign.position.set(-CURB_X - 0.8, 5.2, -10);
         g.add(sign);

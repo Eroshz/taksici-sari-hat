@@ -66,10 +66,49 @@ export class MeshFactory {
     depthWrite: false,
   });
   private matCache = new Map<string, THREE.MeshStandardMaterial>();
+  private facadeMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  private shopSignMatCache = new Map<string, THREE.MeshBasicMaterial>();
+  private roadSignMatCache = new Map<string, THREE.MeshBasicMaterial>();
+  private lampBulbMatDay = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+  private lampBulbMatNight = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  private lampGlowMat = new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+  });
 
   constructor(private textures: TextureFactory) {
     this.wheelGeo.rotateZ(Math.PI / 2);
     this.shadowGeo.rotateX(-Math.PI / 2);
+  }
+
+  public getCachedRoadSignMat(
+    line1: string,
+    line2: string,
+    bg = '#0284C7',
+    doubleSide = false,
+  ): THREE.MeshBasicMaterial {
+    const key = `${line1}|${line2}|${bg}|${doubleSide ? 1 : 0}`;
+    const existing = this.roadSignMatCache.get(key);
+    if (existing) return existing;
+    const mat = new THREE.MeshBasicMaterial({
+      map: this.textures.getRoadSignTexture(line1, line2, bg),
+      side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+    });
+    this.roadSignMatCache.set(key, mat);
+    return mat;
+  }
+
+  private getCachedShopSignMat(label: string, bg: string, fg = '#FFFFFF'): THREE.MeshBasicMaterial {
+    const key = `${label}|${bg}|${fg}`;
+    const existing = this.shopSignMatCache.get(key);
+    if (existing) return existing;
+    const mat = new THREE.MeshBasicMaterial({
+      map: this.textures.getShopSignTexture(label, bg, fg),
+    });
+    this.shopSignMatCache.set(key, mat);
+    return mat;
   }
 
   private box(
@@ -479,11 +518,58 @@ export class MeshFactory {
     mirrorHousingR.add(rightMirrorPlane);
     root.add(mirrorHousingR);
 
-    // Interior back cabin bench + passenger slot (seen live inside Rear-View Mirror!)
-    root.add(this.box(1.9, 0.65, 0.26, this.flatMat('#475569'), 0, 1.05, 1.48));
-    root.add(this.box(1.92, 0.12, 0.9, this.flatMat('#1E293B'), 0, 1.9, 0.95));
+    // Complete 360° Cozy Voxel Taxi Interior (keeps panoramic windshield & rear-view mirror unobstructed!)
+    const doorTrimMat = this.flatMat('#1E293B');
+    const armrestMat = this.flatMat('#334155');
+    const seatMat = this.flatMat('#475569');
+    const seatAccentMat = this.flatMat('#334155');
+    const headlinerMat = this.flatMat('#273449');
+
+    // Cabin floor & center console tunnel with handbrake lever
+    root.add(this.box(3.16, 0.08, 2.52, darkPlastic, 0, 0.44, 0.42));
+    root.add(this.box(0.24, 0.28, 1.38, darkPlastic, 0.05, 0.66, 0.25));
+    // Handbrake lever extending slightly up from center tunnel
+    const handbrake = this.box(0.05, 0.06, 0.34, this.flatMat('#0F172A'), 0.05, 0.80, 0.18);
+    handbrake.rotation.x = 0.42;
+    root.add(handbrake);
+    root.add(this.box(0.04, 0.04, 0.05, chromeMat, 0.05, 0.86, 0.04));
+
+    // Left & right front door panels + armrests + chrome handles
+    for (const side of [-1, 1] as const) {
+      root.add(this.box(0.10, 0.62, 1.32, doorTrimMat, side * 1.54, 0.76, -0.18));
+      root.add(this.box(0.14, 0.08, 0.72, armrestMat, side * 1.48, 0.96, -0.14));
+      root.add(this.box(0.12, 0.05, 0.16, chromeMat, side * 1.47, 1.01, -0.44));
+      // Window sill trim strip
+      root.add(this.box(0.12, 0.04, 1.32, darkPlastic, side * 1.54, 1.08, -0.18));
+      // Rear door panel + armrest
+      root.add(this.box(0.10, 0.62, 1.05, doorTrimMat, side * 1.54, 0.76, 1.06));
+      root.add(this.box(0.14, 0.08, 0.60, armrestMat, side * 1.48, 0.96, 1.06));
+      root.add(this.box(0.12, 0.04, 1.05, darkPlastic, side * 1.54, 1.08, 1.06));
+      // Slim B-pillar & C-pillar framing wide side windows
+      root.add(this.box(0.065, 1.16, 0.11, bodyPaint, side * 1.54, 1.54, 0.52));
+      root.add(this.box(0.08, 1.16, 0.18, bodyPaint, side * 1.54, 1.54, 1.62));
+      // Side upper roof rails
+      root.add(this.box(0.08, 0.06, 2.42, darkPlastic, side * 1.54, 2.08, 0.44));
+    }
+
+    // Rear upper roof header + full ceiling headliner + subtle warm interior dome light
+    root.add(this.box(3.16, 0.08, 0.16, darkPlastic, 0, 2.08, 1.62));
+    root.add(this.box(3.12, 0.06, 2.42, headlinerMat, 0, 2.12, 0.44));
+    root.add(this.box(0.26, 0.03, 0.14, this.flatMat('#FEF9C3', 0xfef08a, 0.75), 0, 2.07, 0.25));
+
+    // Front right passenger seat (cushion, backrest & headrest below side window line)
+    root.add(this.box(0.58, 0.16, 0.56, seatMat, 0.66, 0.68, 0.16));
+    root.add(this.box(0.58, 0.66, 0.14, seatMat, 0.66, 1.05, 0.42));
+    root.add(this.box(0.46, 0.46, 0.03, seatAccentMat, 0.66, 1.05, 0.34));
+    root.add(this.box(0.30, 0.20, 0.12, seatAccentMat, 0.66, 1.48, 0.43));
+
+    // Upgraded rear bench seat + parcel shelf (clear below rear window & mirror sightline)
+    root.add(this.box(2.74, 0.22, 0.58, seatMat, 0, 0.72, 1.32));
+    root.add(this.box(2.74, 0.58, 0.18, seatMat, 0, 1.10, 1.56));
+    root.add(this.box(2.68, 0.10, 0.36, darkPlastic, 0, 1.38, 1.72));
+    // Rear-seat passenger anchor (sits cleanly on rear bench, visible in Rear-View Mirror & shoulder glance!)
     const rearPassengerSlot = new THREE.Group();
-    rearPassengerSlot.position.set(0.26, 0.95, 1.28);
+    rearPassengerSlot.position.set(0.36, 0.80, 1.30);
     root.add(rearPassengerSlot);
 
     // Cockpit night headlight beams ahead of hood
@@ -674,22 +760,25 @@ export class MeshFactory {
     const g = new THREE.Group();
     const cols = Math.max(2, Math.round(w / 2.2));
     const rows = Math.max(3, Math.round(h / 2.8));
-    const facadeTex = this.textures.getBuildingFacadeTexture(wallColor, night, cols, rows);
-    const facadeMat = new THREE.MeshStandardMaterial({
-      map: facadeTex,
-      roughness: 0.85,
-      emissive: night ? new THREE.Color('#FEF08A') : new THREE.Color(0x000000),
-      emissiveMap: night ? facadeTex : null,
-      emissiveIntensity: night ? 0.52 : 0,
-    });
+    const facadeKey = `${wallColor}|${night ? 1 : 0}|${cols}|${rows}`;
+    let facadeMat = this.facadeMatCache.get(facadeKey);
+    if (!facadeMat) {
+      const facadeTex = this.textures.getBuildingFacadeTexture(wallColor, night, cols, rows);
+      facadeMat = new THREE.MeshStandardMaterial({
+        map: facadeTex,
+        roughness: 0.85,
+        emissive: night ? new THREE.Color('#FEF08A') : new THREE.Color(0x000000),
+        emissiveMap: night ? facadeTex : null,
+        emissiveIntensity: night ? 0.52 : 0,
+      });
+      this.facadeMatCache.set(facadeKey, facadeMat);
+    }
     g.add(this.box(w, h, d, facadeMat, 0, h / 2, 0));
     // Roof lip
     g.add(this.box(w + 0.3, 0.35, d + 0.3, this.flatMat('#334155'), 0, h + 0.15, 0));
 
     if (shopInfo) {
-      const signMat = new THREE.MeshBasicMaterial({
-        map: this.textures.getShopSignTexture(shopInfo.label, shopInfo.bg),
-      });
+      const signMat = this.getCachedShopSignMat(shopInfo.label, shopInfo.bg);
       // Facing the road (+X or -X handled by parent rotation)
       g.add(this.box(0.18, 1.0, Math.min(w, d) * 0.72, signMat, w / 2 + 0.12, 2.75, 0));
       const awningMat = this.flatMat(shopInfo.awningColor ?? shopInfo.bg);
@@ -717,20 +806,10 @@ export class MeshFactory {
     const poleMat = this.flatMat('#1E293B');
     g.add(this.box(0.18, 6.2, 0.18, poleMat, 0, 3.1, 0));
     g.add(this.box(1.8, 0.14, 0.14, poleMat, -side * 0.85, 6.1, 0));
-    const bulbMat = new THREE.MeshBasicMaterial({
-      color: night ? 0xfef08a : 0xe2e8f0,
-    });
+    const bulbMat = night ? this.lampBulbMatNight : this.lampBulbMatDay;
     g.add(this.box(0.55, 0.18, 0.3, bulbMat, -side * 1.55, 5.95, 0));
     if (night) {
-      const glow = new THREE.Mesh(
-        this.shadowGeo,
-        new THREE.MeshBasicMaterial({
-          color: 0xfef08a,
-          transparent: true,
-          opacity: 0.16,
-          depthWrite: false,
-        }),
-      );
+      const glow = new THREE.Mesh(this.shadowGeo, this.lampGlowMat);
       glow.scale.set(5.5, 1, 5.5);
       glow.position.set(-side * 1.6, 0.06, 0);
       g.add(glow);
@@ -771,9 +850,7 @@ export class MeshFactory {
     }
 
     // Glowing roadside sign
-    const signMat = new THREE.MeshBasicMaterial({
-      map: this.textures.getShopSignTexture('AKARYAKIT', '#0284C7', '#FEF08A'),
-    });
+    const signMat = this.getCachedShopSignMat('AKARYAKIT', '#0284C7', '#FEF08A');
     g.add(this.box(0.24, 1.3, 4.4, signMat, 5.9, 5.25, 0));
 
     // Fuel zone highlight strip on right lane edge
@@ -797,9 +874,7 @@ export class MeshFactory {
     g.add(this.box(0.45, 6.5, 0.45, metal, 6.8, 3.25, 0));
     g.add(this.box(14.1, 0.5, 0.45, metal, 0, 6.2, 0));
 
-    const signMat = new THREE.MeshBasicMaterial({
-      map: this.textures.getRoadSignTexture(`RADAR ${speedLimit}`, 'HIZ KONTROL', '#DC2626'),
-    });
+    const signMat = this.getCachedRoadSignMat(`RADAR ${speedLimit}`, 'HIZ KONTROL', '#DC2626', false);
     g.add(this.box(4.4, 1.5, 0.25, signMat, 0, 6.3, 0.32));
 
     // Camera pods
@@ -814,7 +889,6 @@ export class MeshFactory {
     const wallMat = this.flatMat('#475569');
     const roofMat = this.flatMat('#334155');
     const stripeMat = this.flatMat('#FACC15');
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
 
     g.add(this.box(0.8, 6.4, length, wallMat, -6.8, 3.2, 0));
     g.add(this.box(0.8, 6.4, length, wallMat, 6.8, 3.2, 0));
@@ -823,7 +897,7 @@ export class MeshFactory {
     g.add(this.box(0.18, 0.35, length, stripeMat, 6.36, 1.4, 0));
 
     for (let z = -length / 2 + 6; z < length / 2; z += 12) {
-      g.add(this.box(2.6, 0.14, 0.5, lampMat, 0, 6.08, z));
+      g.add(this.box(2.6, 0.14, 0.5, this.lampBulbMatNight, 0, 6.08, z));
     }
     return g;
   }
@@ -867,14 +941,10 @@ export class MeshFactory {
     g.add(pillar);
 
     if (resolved === 'dropoff') {
-      const signMat = new THREE.MeshBasicMaterial({
-        map: this.textures.getShopSignTexture('HEDEF', '#16A34A', '#FFFFFF'),
-      });
+      const signMat = this.getCachedShopSignMat('HEDEF', '#16A34A', '#FFFFFF');
       g.add(this.box(2.4, 0.65, 0.12, signMat, 0, 4.2, 0));
     } else if (resolved === 'radio') {
-      const signMat = new THREE.MeshBasicMaterial({
-        map: this.textures.getShopSignTexture('ÇAĞRI', '#0284C7', '#FEF08A'),
-      });
+      const signMat = this.getCachedShopSignMat('ÇAĞRI', '#0284C7', '#FEF08A');
       g.add(this.box(2.4, 0.65, 0.12, signMat, 0, 4.0, 0));
     }
     return g;
@@ -885,9 +955,24 @@ export class MeshFactory {
     this.wheelGeo.dispose();
     this.shadowGeo.dispose();
     this.sharedShadowMat.dispose();
+    this.lampBulbMatDay.dispose();
+    this.lampBulbMatNight.dispose();
+    this.lampGlowMat.dispose();
     for (const mat of this.matCache.values()) {
       mat.dispose();
     }
     this.matCache.clear();
+    for (const mat of this.facadeMatCache.values()) {
+      mat.dispose();
+    }
+    this.facadeMatCache.clear();
+    for (const mat of this.shopSignMatCache.values()) {
+      mat.dispose();
+    }
+    this.shopSignMatCache.clear();
+    for (const mat of this.roadSignMatCache.values()) {
+      mat.dispose();
+    }
+    this.roadSignMatCache.clear();
   }
 }

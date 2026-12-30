@@ -19,7 +19,6 @@ export class CameraAndMirrors {
   private rightMat: THREE.MeshBasicMaterial;
 
   private frameCounter = 0;
-  private glanceOffset = 0; // -1 left mirror, +1 right mirror
   private shakeAmp = 0;
   private menuOrbitAngle = 0.55;
 
@@ -32,15 +31,16 @@ export class CameraAndMirrors {
     this.leftCam = new THREE.PerspectiveCamera(48, 1.5, 0.2, 95);
     this.rightCam = new THREE.PerspectiveCamera(48, 1.5, 0.2, 95);
 
-    this.rearRT = new THREE.WebGLRenderTarget(192, 72, { depthBuffer: true });
-    this.leftRT = new THREE.WebGLRenderTarget(128, 86, { depthBuffer: true });
-    this.rightRT = new THREE.WebGLRenderTarget(128, 86, { depthBuffer: true });
+    this.rearRT = new THREE.WebGLRenderTarget(384, 144, { depthBuffer: true });
+    this.leftRT = new THREE.WebGLRenderTarget(256, 172, { depthBuffer: true });
+    this.rightRT = new THREE.WebGLRenderTarget(256, 172, { depthBuffer: true });
 
-    // Flip X horizontally for natural mirror reflection
+    // Flip X horizontally for natural mirror reflection + sharp anisotropy
     for (const rt of [this.rearRT, this.leftRT, this.rightRT]) {
       rt.texture.wrapS = THREE.RepeatWrapping;
       rt.texture.repeat.x = -1;
       rt.texture.offset.x = 1;
+      rt.texture.anisotropy = 4;
       rt.texture.colorSpace = THREE.SRGBColorSpace;
     }
 
@@ -71,7 +71,8 @@ export class CameraAndMirrors {
     mode: 'playing' | 'menu' | 'garage',
     cameraMode: CameraMode,
     vehicle: VehicleState,
-    glanceInput: number,
+    lookYaw: number,
+    lookPitch: number,
     cockpit: CockpitRig,
     exteriorRoot: THREE.Group,
     boardingCam?: { phase: 'pickup' | 'dropoff'; progress: number } | null,
@@ -81,6 +82,7 @@ export class CameraAndMirrors {
     const sy = (Math.random() - 0.5) * this.shakeAmp * 0.7;
 
     if (mode === 'menu' || mode === 'garage') {
+      this.mainCamera.rotation.order = 'XYZ';
       this.menuOrbitAngle += dt * (mode === 'garage' ? 0.36 : 0.16);
       // Orbit around front-3/4 angle so grille, roof beacon & checkered sides shine
       const angle = mode === 'garage' ? this.menuOrbitAngle : 0.56 + Math.sin(this.menuOrbitAngle) * 0.35;
@@ -109,28 +111,26 @@ export class CameraAndMirrors {
     }
 
     if (cameraMode === 'cockpit') {
-      this.glanceOffset += (glanceInput - this.glanceOffset) * Math.min(1, dt * 8);
       const boardingEase = boardingCam ? Math.sin(boardingCam.progress * Math.PI) : 0;
-      const effectiveGlance = this.glanceOffset + boardingEase * 0.48;
+      const totalYaw = lookYaw + boardingEase * 0.45 + vehicle.steeringAngle * 0.04;
+      const totalPitch = lookPitch - vehicle.pitch * 0.35;
 
       cockpit.root.position.set(vehicle.lateralX, 0, 0);
       cockpit.root.rotation.set(vehicle.pitch * 0.4, vehicle.yawOffset * 0.28, vehicle.roll * 0.55);
 
-      const eyeX = vehicle.lateralX - 0.14 + this.glanceOffset * 0.18 + boardingEase * 0.12 + sx;
+      // Subtle natural neck/head shift when looking around inside the 360° cabin
+      const eyeX = vehicle.lateralX - 0.14 + Math.sin(totalYaw) * 0.09 + sx;
       const eyeY = 1.56 + sy + Math.sin(vehicle.wheelSpin * 0.2) * (vehicle.speedKmh > 10 ? 0.006 : 0.001);
-      const eyeZ = 0.16;
+      const eyeZ = 0.16 + (1 - Math.cos(totalYaw)) * 0.05;
 
       this.mainCamera.fov = 78 + Math.min(6, vehicle.speedKmh * 0.045);
       this.mainCamera.position.set(eyeX, eyeY, eyeZ);
-      // Wide panoramic straight-ahead driver gaze (gentle rightward glance during passenger boarding)
-      this.mainCamera.lookAt(
-        vehicle.lateralX - 0.04 + effectiveGlance * 5.2 + vehicle.steeringAngle * 1.4,
-        1.32 - vehicle.pitch * 1.8,
-        -22,
-      );
+      this.mainCamera.rotation.order = 'YXZ';
+      this.mainCamera.rotation.set(totalPitch, -totalYaw, -vehicle.roll * 0.25);
       this.mainCamera.updateProjectionMatrix();
     } else {
       // Wide exterior 3rd-person landscape chase camera (+ cinematic side swing on pickup/dropoff)
+      this.mainCamera.rotation.order = 'XYZ';
       const ease = boardingCam ? Math.sin(boardingCam.progress * Math.PI) : 0;
       this.mainCamera.fov = 68 + Math.min(10, vehicle.speedKmh * 0.06);
       const targetCamX = vehicle.lateralX * 0.85 + sx + ease * 2.1;

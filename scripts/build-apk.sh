@@ -8,7 +8,7 @@ ASSETS_WWW="$ANDROID_DIR/app/src/main/assets/www"
 KEYSTORE_DIR="$ANDROID_DIR/keystore"
 KEYSTORE_FILE="$KEYSTORE_DIR/release.jks"
 RELEASE_DIR="$ROOT/releases"
-APK_OUT="$RELEASE_DIR/taksici-sari-hat-v1.2.apk"
+APK_OUT="$RELEASE_DIR/taksici-sari-hat-v1.3.apk"
 BUILD_TOOLS="/opt/android-sdk/build-tools/35.0.0"
 
 echo "==> [1/6] Generating Android launcher icons..."

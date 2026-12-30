@@ -124,7 +124,12 @@ export class GameEngine {
   private inputThrottle = 0;
   private inputBrake = 0;
   private inputSteer = 0;
-  private glanceInput = 0;
+  private lookTargetYaw = 0;
+  private lookTargetPitch = 0;
+  private lookYaw = 0;
+  private lookPitch = 0;
+  private isDraggingLook = false;
+  private lookHoldTimer = 0;
   private isFlashOn = false;
   private flashTimer = 0;
 
@@ -188,12 +193,12 @@ export class GameEngine {
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: this.save.settings.quality !== 'low',
+      antialias: true,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.02;
 
     this.scene = new THREE.Scene();
     this.textures = new TextureFactory(this.renderer.capabilities.getMaxAnisotropy?.() ?? 4);
@@ -203,7 +208,7 @@ export class GameEngine {
     this.camSystem = new CameraAndMirrors(window.innerWidth / Math.max(1, window.innerHeight));
 
     this.hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x334155, 0.95);
-    this.dirLight = new THREE.DirectionalLight(0xffffff, 1.05);
+    this.dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
     this.dirLight.position.set(18, 34, 20);
     this.scene.add(this.hemiLight, this.dirLight);
     this.scene.add(this.world.group);
@@ -337,7 +342,8 @@ export class GameEngine {
           'playing',
           this.save.settings.cameraMode,
           this.vehicle,
-          this.glanceInput,
+          this.lookYaw,
+          this.lookPitch,
           this.cockpitRig,
           this.exteriorRig.root,
           { phase: 'pickup', progress: this.boardingAnim.progress },
@@ -384,6 +390,27 @@ export class GameEngine {
         this.inputSteer = v;
         this.vehicle.steeringAngle = v;
       },
+      setCockpitLook: (yawRad, pitchRad = 0) => {
+        const clampedYaw = Math.max(-2.35, Math.min(2.35, yawRad));
+        const clampedPitch = Math.max(-0.46, Math.min(0.52, pitchRad));
+        this.lookTargetYaw = clampedYaw;
+        this.lookTargetPitch = clampedPitch;
+        this.lookYaw = clampedYaw;
+        this.lookPitch = clampedPitch;
+        this.lookHoldTimer = 99;
+        this.camSystem.updateMainCamera(
+          0.016,
+          'playing',
+          this.save.settings.cameraMode,
+          this.vehicle,
+          this.lookYaw,
+          this.lookPitch,
+          this.cockpitRig,
+          this.exteriorRig.root,
+          null,
+        );
+        this.emitHud();
+      },
       getState: () => ({
         screen: this.screen,
         cameraMode: this.save.settings.cameraMode,
@@ -393,6 +420,7 @@ export class GameEngine {
         cash: this.save.cash,
         hasFare: this.activeFare !== null,
         hasDialogue: this.activeDialogue !== null,
+        lookYaw: this.lookYaw,
         fps: this.fpsValue,
         drawCalls: this.renderer.info.render.calls,
         selectedTaxi: this.save.selectedTaxi,
@@ -400,9 +428,14 @@ export class GameEngine {
     };
   }
 
+  private getDprCap(level: QualityLevel): number {
+    return level === 'low' ? 1.5 : level === 'medium' ? 2.25 : 3.0;
+  }
+
   private handleResize = (): void => {
     const w = window.innerWidth;
     const h = Math.max(1, window.innerHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.getDprCap(this.save.settings.quality)));
     this.renderer.setSize(w, h, false);
     this.camSystem.resize(w, h);
   };
@@ -459,6 +492,7 @@ export class GameEngine {
       this.rearPassengerRig = this.meshes.createVoxelCharacter(fare.palette, true);
       // Eyes sit on -Z, facing the driver and rear-view mirror
       this.rearPassengerRig.root.rotation.y = 0;
+      this.rearPassengerRig.root.position.set(0, 0, 0);
       this.cockpitRig.rearPassengerSlot.add(this.rearPassengerRig.root);
     }
   }
@@ -482,8 +516,8 @@ export class GameEngine {
   }
 
   private applyQuality(level: QualityLevel): void {
-    const maxDpr = level === 'low' ? 1.0 : level === 'medium' ? 1.45 : 1.75;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.getDprCap(level)));
+    this.renderer.setSize(window.innerWidth, Math.max(1, window.innerHeight), false);
     this.traffic.setDensity(level === 'low' ? 10 : level === 'medium' ? 13 : 14);
     this.camSystem.attachMirrors(this.cockpitRig, level);
   }
@@ -492,30 +526,30 @@ export class GameEngine {
     this.world.setShift(shift);
     if (shift === 'day') {
       this.scene.background = new THREE.Color('#7DD3FC');
-      this.scene.fog = new THREE.Fog('#BAE6FD', 120, 300);
+      this.scene.fog = new THREE.Fog('#BAE6FD', 175, 360);
       this.hemiLight.color.set('#E0F2FE');
       this.hemiLight.groundColor.set('#64748B');
-      this.hemiLight.intensity = 1.05;
+      this.hemiLight.intensity = 0.95;
       this.dirLight.color.set('#FFFBEB');
-      this.dirLight.intensity = 1.1;
+      this.dirLight.intensity = 1.25;
       this.dirLight.position.set(22, 36, 18);
     } else if (shift === 'sunset') {
       this.scene.background = new THREE.Color('#FB923C');
-      this.scene.fog = new THREE.Fog('#FDBA74', 110, 280);
+      this.scene.fog = new THREE.Fog('#FDBA74', 160, 340);
       this.hemiLight.color.set('#FED7AA');
       this.hemiLight.groundColor.set('#475569');
       this.hemiLight.intensity = 0.85;
       this.dirLight.color.set('#F97316');
-      this.dirLight.intensity = 1.15;
+      this.dirLight.intensity = 1.22;
       this.dirLight.position.set(-28, 16, 14);
     } else {
       this.scene.background = new THREE.Color('#0B1120');
-      this.scene.fog = new THREE.Fog('#172554', 95, 250);
+      this.scene.fog = new THREE.Fog('#172554', 135, 300);
       this.hemiLight.color.set('#60A5FA');
       this.hemiLight.groundColor.set('#1E293B');
       this.hemiLight.intensity = 0.72;
       this.dirLight.color.set('#DBEAFE');
-      this.dirLight.intensity = 0.52;
+      this.dirLight.intensity = 0.62;
       this.dirLight.position.set(16, 28, 18);
     }
     this.updateHeadlights();
@@ -550,11 +584,34 @@ export class GameEngine {
     this.inputSteer = Math.max(-1, Math.min(1, val));
   }
 
-  public setGlance(dir: number): void {
-    this.glanceInput = Math.max(-1, Math.min(1, dir));
+  public setLookDragging(active: boolean): void {
+    this.isDraggingLook = active;
+    if (active) {
+      this.lookHoldTimer = this.vehicle.speedKmh > 14 ? 0.9 : 3.0;
+    } else {
+      this.lookHoldTimer = this.vehicle.speedKmh > 14 ? 0.9 : 3.0;
+    }
+  }
+
+  public addCockpitLookDelta(dYaw: number, dPitch: number): void {
+    this.lookTargetYaw = Math.max(-2.35, Math.min(2.35, this.lookTargetYaw + dYaw));
+    this.lookTargetPitch = Math.max(-0.46, Math.min(0.52, this.lookTargetPitch + dPitch));
+    this.lookHoldTimer = this.vehicle.speedKmh > 14 ? 0.9 : 3.0;
+  }
+
+  public resetCockpitLook(): void {
+    this.lookTargetYaw = 0;
+    this.lookTargetPitch = 0;
+    this.lookHoldTimer = 0;
+    this.emitHud();
   }
 
   public toggleGear(): void {
+    if (this.gearMode === 'D' && this.vehicle.speedKmh > 12) {
+      this.showNotification('Önce Yavaşla!', 'Geri vites için yavaşla (< 12 km/h)', 'warn', 1.8);
+      this.emitHud();
+      return;
+    }
     const prev = this.gearMode;
     this.gearMode = this.gearMode === 'D' ? 'R' : 'D';
     this.triggerGearShiftAnim(prev, this.gearMode, 'mode');
@@ -598,6 +655,14 @@ export class GameEngine {
   public setCameraMode(mode: CameraMode): void {
     this.audio.playClick();
     this.save.settings.cameraMode = mode;
+    if (mode === 'chase') {
+      this.lookTargetYaw = 0;
+      this.lookTargetPitch = 0;
+      this.lookYaw = 0;
+      this.lookPitch = 0;
+      this.isDraggingLook = false;
+      this.lookHoldTimer = 0;
+    }
     persistSave(this.save);
     this.syncRigVisibility();
     this.emitHud();
@@ -629,6 +694,7 @@ export class GameEngine {
       this.inputThrottle = 0;
       this.inputBrake = 0;
       this.inputSteer = 0;
+      this.isDraggingLook = false;
     }
     this.emitHud();
   }
@@ -639,6 +705,12 @@ export class GameEngine {
     const stats = getEffectiveTaxiStats(this.save);
     this.vehicle = createInitialVehicleState(stats.tankCapacity);
     this.gearMode = 'D';
+    this.lookTargetYaw = 0;
+    this.lookTargetPitch = 0;
+    this.lookYaw = 0;
+    this.lookPitch = 0;
+    this.isDraggingLook = false;
+    this.lookHoldTimer = 0;
     this.shiftAnimTimer = 0;
     this.shiftAnimHold = false;
     this.lastGearShift = null;
@@ -977,6 +1049,7 @@ export class GameEngine {
   private startFare(offer: DispatchOffer, useBargain: boolean): void {
     const taxi = getEffectiveTaxiStats(this.save);
     this.pendingDispatch = null;
+    this.activeDialogue = null;
     this.overshotDropoff = false;
     this.activeFare = createActiveFare({
       offer,
@@ -989,7 +1062,7 @@ export class GameEngine {
     this.setRoofStatus('DOLU');
     this.setBackseatPassenger(this.activeFare);
     if (this.rearPassengerRig) {
-      this.rearPassengerRig.root.position.set(0.26, 0, 0);
+      this.rearPassengerRig.root.position.set(0, 0, 0);
     }
     this.spawnDropoffBeacon();
     this.audio.playTaksimetreBeep();
@@ -1228,6 +1301,31 @@ export class GameEngine {
         this.showNotification(worldInfo.district.name, `Hız Limiti: ${worldInfo.district.speedLimit} km/h`, 'info', 2.2);
       }
 
+      // Tick free-look auto-return & smooth damping
+      if (!this.isDraggingLook) {
+        if (this.lookHoldTimer > 0) {
+          this.lookHoldTimer -= dt;
+        } else {
+          this.lookTargetYaw = 0;
+          this.lookTargetPitch = 0;
+        }
+      }
+      this.lookYaw += (this.lookTargetYaw - this.lookYaw) * Math.min(1, dt * 14);
+      this.lookPitch += (this.lookTargetPitch - this.lookPitch) * Math.min(1, dt * 14);
+      if (Math.abs(this.lookYaw) < 0.002 && this.lookTargetYaw === 0) this.lookYaw = 0;
+      if (Math.abs(this.lookPitch) < 0.002 && this.lookTargetPitch === 0) this.lookPitch = 0;
+
+      // Traffic keeps flowing naturally even while taxi is stopped for boarding/dropoff
+      const trafficRes = this.traffic.update(
+        dt,
+        this.vehicle.worldZ,
+        this.vehicle.lateralX,
+        this.vehicle.speedMs,
+        0.94,
+        2.1,
+        Boolean(this.boardingAnim),
+      );
+
       if (!this.boardingAnim) {
         // Check radar camera speed limit
         if (worldInfo.crossedRadar) {
@@ -1248,15 +1346,8 @@ export class GameEngine {
           }
         }
 
-        // Update traffic & check collisions / near misses
-        const trafficRes = this.traffic.update(
-          dt,
-          this.vehicle.worldZ,
-          this.vehicle.lateralX,
-          this.vehicle.speedMs,
-        );
         if (trafficRes.collided) {
-          this.vehicle.speedMs *= 0.48;
+          this.vehicle.speedMs *= trafficRes.collisionPushZ !== 0 ? 0.35 : 0.65;
           this.vehicle.lateralX = Math.max(-5.2, Math.min(5.2, this.vehicle.lateralX + trafficRes.collisionPushX));
           this.vehicle.worldZ += trafficRes.collisionPushZ;
           this.audio.playCrash();
@@ -1488,7 +1579,8 @@ export class GameEngine {
       camModeForUpdate,
       this.save.settings.cameraMode,
       this.vehicle,
-      this.glanceInput,
+      this.lookYaw,
+      this.lookPitch,
       this.cockpitRig,
       this.exteriorRig.root,
       this.boardingAnim ? { phase: this.boardingAnim.phase, progress: this.boardingAnim.progress } : null,
@@ -1573,7 +1665,7 @@ export class GameEngine {
           this.cockpitRig.rearPassengerSlot.add(this.rearPassengerRig.root);
         }
         if (this.rearPassengerRig) {
-          this.rearPassengerRig.root.position.set(1.05 + (0.26 - 1.05) * et, 0, 0);
+          this.rearPassengerRig.root.position.set(0.85 * (1 - et), 0, 0);
         }
         if (!anim.seatImpulseApplied && p >= 0.78) {
           anim.seatImpulseApplied = true;
@@ -1621,7 +1713,7 @@ export class GameEngine {
         anim.charRig.root.position.set(x, 0.2 - xt * 0.06, 0.45);
         anim.charRig.root.rotation.y = -Math.PI / 2;
         if (this.rearPassengerRig) {
-          this.rearPassengerRig.root.position.set(0.26 + (1.15 - 0.26) * xt, 0, 0);
+          this.rearPassengerRig.root.position.set(0.85 * xt, 0, 0);
         }
         if (!anim.seatImpulseApplied && p >= 0.22) {
           anim.seatImpulseApplied = true;
@@ -1793,6 +1885,8 @@ export class GameEngine {
       save: this.save,
       isLowFuel: getFuelPercent(this.vehicle) <= 22,
       outOfFuelPrompt: this.outOfFuelPrompt,
+      cockpitLookActive: Math.abs(this.lookYaw) > 0.06 || Math.abs(this.lookPitch) > 0.05,
+      cockpitLookYaw: this.lookYaw,
       fps: this.fpsValue,
     });
   }
