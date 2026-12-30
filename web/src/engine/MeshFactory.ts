@@ -6,6 +6,7 @@ import type { TextureFactory } from './TextureFactory';
 export interface TaxiExteriorRig {
   root: THREE.Group;
   bodyGroup: THREE.Group;
+  rearRightDoorPivot: THREE.Group;
   wheels: THREE.Mesh[];
   roofSignMat: THREE.MeshStandardMaterial;
   tailLightMat: THREE.MeshStandardMaterial;
@@ -37,6 +38,9 @@ export interface VoxelCharacterRig {
   root: THREE.Group;
   rightArmPivot: THREE.Group;
   leftArmPivot: THREE.Group;
+  leftLegPivot: THREE.Group;
+  rightLegPivot: THREE.Group;
+  headGroup: THREE.Group;
 }
 
 export interface TrafficRig {
@@ -141,8 +145,8 @@ export class MeshFactory {
     bodyGroup.add(this.box(bodyW + 0.06, 0.2, 0.22, darkMat, 0, 0.42, bodyLen / 2 - 0.04));
     bodyGroup.add(this.box(bodyW + 0.06, 0.2, 0.22, darkMat, 0, 0.42, -bodyLen / 2 + 0.04));
 
-    // Checkered taxi beltline stripe on both sides
-    bodyGroup.add(this.box(0.03, 0.16, bodyLen * 0.72, checkerMat, bodyW / 2 + 0.012, 0.68, 0));
+    // Checkered taxi beltline stripe on both sides (shortened on right rear so swinging door has zero z-fighting)
+    bodyGroup.add(this.box(0.03, 0.16, bodyLen * 0.42, checkerMat, bodyW / 2 + 0.012, 0.68, -0.78));
     bodyGroup.add(this.box(0.03, 0.16, bodyLen * 0.72, checkerMat, -bodyW / 2 - 0.012, 0.68, 0));
 
     // Optional racing stripe for turbo model
@@ -156,12 +160,30 @@ export class MeshFactory {
     const cabLen = isRetro ? 2.1 : 2.18;
     const cabZ = 0.15;
     bodyGroup.add(this.box(bodyW - 0.22, cabinH, cabLen, bodyMat, 0, 0.9 + cabinH / 2, cabZ));
+    // Dark cabin interior backing inside right-rear doorway cavity
+    bodyGroup.add(this.box(0.16, 0.88, 0.94, darkMat, bodyW / 2 - 0.12, 0.85, 0.56));
     // Windshield & rear window
     bodyGroup.add(this.box(bodyW - 0.36, cabinH - 0.16, 0.06, glassMat, 0, 0.92 + cabinH / 2, cabZ - cabLen / 2 - 0.01));
     bodyGroup.add(this.box(bodyW - 0.36, cabinH - 0.16, 0.06, glassMat, 0, 0.92 + cabinH / 2, cabZ + cabLen / 2 + 0.01));
-    // Side windows
-    bodyGroup.add(this.box(0.05, cabinH - 0.18, cabLen - 0.28, glassMat, (bodyW - 0.2) / 2 + 0.01, 0.92 + cabinH / 2, cabZ));
+    // Side windows (right side front fixed window; rear-right glass moves with hinged door)
+    bodyGroup.add(this.box(0.05, cabinH - 0.18, cabLen * 0.44, glassMat, (bodyW - 0.2) / 2 + 0.01, 0.92 + cabinH / 2, -0.4));
     bodyGroup.add(this.box(0.05, cabinH - 0.18, cabLen - 0.28, glassMat, -(bodyW - 0.2) / 2 - 0.01, 0.92 + cabinH / 2, cabZ));
+
+    // Hinged Rear-Right Door (pivots outward toward sidewalk on pickup/dropoff)
+    const chromeMat = this.flatMat('#CBD5E1');
+    const rearRightDoorPivot = new THREE.Group();
+    rearRightDoorPivot.position.set(bodyW / 2 + 0.005, 0.62, 0.08);
+    // Lower painted door panel
+    rearRightDoorPivot.add(this.box(0.08, 0.5, 0.92, bodyMat, 0, 0.02, 0.46));
+    // Checkered stripe segment on the door
+    rearRightDoorPivot.add(this.box(0.095, 0.15, 0.9, checkerMat, 0.004, 0.06, 0.46));
+    // Chrome handle
+    rearRightDoorPivot.add(this.box(0.05, 0.055, 0.16, chromeMat, 0.045, 0.17, 0.72));
+    // Upper door window frame + glass
+    const upperFrameH = cabinH - 0.16;
+    rearRightDoorPivot.add(this.box(0.06, upperFrameH, 0.86, bodyMat, -0.05, 0.29 + upperFrameH / 2, 0.46));
+    rearRightDoorPivot.add(this.box(0.072, upperFrameH - 0.1, 0.74, glassMat, -0.048, 0.29 + upperFrameH / 2, 0.46));
+    bodyGroup.add(rearRightDoorPivot);
 
     // Side mirrors
     bodyGroup.add(this.box(0.22, 0.14, 0.12, darkMat, bodyW / 2 + 0.08, 0.98, -0.58));
@@ -251,6 +273,7 @@ export class MeshFactory {
     return {
       root,
       bodyGroup,
+      rearRightDoorPivot,
       wheels,
       roofSignMat,
       tailLightMat,
@@ -274,45 +297,45 @@ export class MeshFactory {
     });
     const chromeMat = this.flatMat('#94A3B8');
 
-    // Visible front hood outside windshield (gives strong forward car presence!)
-    root.add(this.box(2.0, 0.14, 1.25, bodyPaint, 0, 0.9, -1.62));
+    // Visible front hood outside windshield (lowered slightly for generous road view)
+    root.add(this.box(2.05, 0.14, 1.25, bodyPaint, 0, 0.84, -1.66));
     if (spec.hasStripe) {
-      root.add(this.box(0.28, 0.02, 1.25, darkPlastic, 0, 0.98, -1.62));
+      root.add(this.box(0.28, 0.02, 1.25, darkPlastic, 0, 0.92, -1.66));
     }
 
     // Main wide dashboard shelf (slim & low for generous panoramic view)
-    root.add(this.box(2.7, 0.26, 0.56, dashTrimMat, 0, 0.94, -0.82));
+    root.add(this.box(3.1, 0.24, 0.54, dashTrimMat, 0, 0.86, -0.84));
     // Patterned retro Turkish dash cloth across right side
-    root.add(this.box(1.12, 0.02, 0.36, clothMat, 0.54, 1.08, -0.82));
+    root.add(this.box(1.16, 0.02, 0.34, clothMat, 0.58, 0.99, -0.84));
     // Sleek cowl over instrument cluster
-    root.add(this.box(0.56, 0.11, 0.26, darkPlastic, -0.22, 1.13, -0.8));
+    root.add(this.box(0.58, 0.11, 0.26, darkPlastic, -0.26, 1.05, -0.82));
 
-    // Slimmer A-pillars & higher top windshield visor bar (wide panoramic landscape!)
-    root.add(this.box(0.06, 0.96, 0.08, bodyPaint, -1.26, 1.48, -0.78));
-    root.add(this.box(0.06, 0.96, 0.08, bodyPaint, 1.26, 1.48, -0.78));
-    root.add(this.box(2.62, 0.09, 0.18, darkPlastic, 0, 1.88, -0.76));
-    // Subtle sunstrip along very top edge
+    // Ultra-slim, wide-set A-pillars & raised top windshield visor bar (wide panoramic landscape!)
+    root.add(this.box(0.045, 1.16, 0.07, bodyPaint, -1.54, 1.54, -0.78));
+    root.add(this.box(0.045, 1.16, 0.07, bodyPaint, 1.54, 1.54, -0.78));
+    root.add(this.box(3.16, 0.06, 0.16, darkPlastic, 0, 2.08, -0.76));
+    // Slim sunstrip along very top edge
     const sunstripMat = this.flatMat(spec.isVip ? '#0891B2' : '#CA8A04');
-    root.add(this.box(2.46, 0.055, 0.02, sunstripMat, 0, 1.81, -0.79));
+    root.add(this.box(3.04, 0.03, 0.02, sunstripMat, 0, 2.03, -0.79));
 
-    // Analog speedometer & RPM dials inside cluster (clearly visible above steering hub)
+    // Analog speedometer & RPM dials inside cluster (cleanly visible above larger steering wheel)
     const speedDialMat = new THREE.MeshBasicMaterial({ map: this.textures.getGaugeDialTexture('KM/H', '180') });
     const rpmDialMat = new THREE.MeshBasicMaterial({ map: this.textures.getGaugeDialTexture('RPM', 'x1000') });
     const dialGeo = new THREE.CircleGeometry(0.072, 20);
     const speedDial = new THREE.Mesh(dialGeo, speedDialMat);
-    speedDial.position.set(-0.32, 1.17, -0.66);
+    speedDial.position.set(-0.37, 1.09, -0.68);
     const rpmDial = new THREE.Mesh(dialGeo, rpmDialMat);
-    rpmDial.position.set(-0.12, 1.17, -0.66);
+    rpmDial.position.set(-0.17, 1.09, -0.68);
     root.add(speedDial, rpmDial);
 
     const needleMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
     const speedNeedlePivot = new THREE.Group();
-    speedNeedlePivot.position.set(-0.32, 1.17, -0.65);
+    speedNeedlePivot.position.set(-0.37, 1.09, -0.67);
     speedNeedlePivot.add(this.box(0.01, 0.052, 0.008, needleMat, 0, 0.022, 0));
     speedNeedlePivot.add(this.box(0.022, 0.022, 0.012, darkPlastic, 0, 0, 0.003));
 
     const rpmNeedlePivot = new THREE.Group();
-    rpmNeedlePivot.position.set(-0.12, 1.17, -0.65);
+    rpmNeedlePivot.position.set(-0.17, 1.09, -0.67);
     rpmNeedlePivot.add(this.box(0.01, 0.052, 0.008, needleMat, 0, 0.022, 0));
     rpmNeedlePivot.add(this.box(0.022, 0.022, 0.012, darkPlastic, 0, 0, 0.003));
     root.add(speedNeedlePivot, rpmNeedlePivot);
@@ -321,7 +344,7 @@ export class MeshFactory {
     const taksiScreenMat = new THREE.MeshBasicMaterial({ map: this.textures.taksimetreTexture });
     const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.14), taksiScreenMat);
     const taksiMount = new THREE.Group();
-    taksiMount.position.set(0.28, 1.21, -0.68);
+    taksiMount.position.set(0.32, 1.13, -0.70);
     taksiMount.rotation.y = -0.14;
     taksiMount.rotation.x = -0.06;
     taksiMount.add(this.box(0.39, 0.165, 0.08, darkPlastic));
@@ -331,7 +354,7 @@ export class MeshFactory {
 
     // 3D Automatic Gear Shifter Console (clearly visible between wheel and Taksimetre!)
     const shifterConsole = new THREE.Group();
-    shifterConsole.position.set(0.02, 0.99, -0.46);
+    shifterConsole.position.set(0.05, 0.93, -0.45);
     shifterConsole.rotation.x = -0.22;
     shifterConsole.add(this.box(0.18, 0.11, 0.24, darkPlastic, 0, -0.04, 0));
     // Chrome bezel & PRND strip
@@ -361,27 +384,27 @@ export class MeshFactory {
     shifterConsole.add(gearLeverPivot);
     root.add(shifterConsole);
 
-    // 3D Steering wheel + blocky blue-sleeved driver left hand/arm
+    // Enlarged 3D Steering wheel + blocky blue-sleeved driver left hand/arm
     const steeringPivot = new THREE.Group();
-    steeringPivot.position.set(-0.26, 1.07, -0.45);
+    steeringPivot.position.set(-0.28, 1.01, -0.44);
     steeringPivot.rotation.x = -0.28;
     const wheelRim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.18, 0.024, 8, 22),
+      new THREE.TorusGeometry(0.22, 0.028, 8, 24),
       darkPlastic,
     );
     steeringPivot.add(wheelRim);
     // Yellow top-center alignment strip
-    steeringPivot.add(this.box(0.042, 0.048, 0.05, this.flatMat('#FACC15'), 0, 0.18, 0));
+    steeringPivot.add(this.box(0.048, 0.054, 0.056, this.flatMat('#FACC15'), 0, 0.22, 0));
     // Spokes + center horn pad
-    steeringPivot.add(this.box(0.34, 0.046, 0.028, chromeMat, 0, -0.02, 0));
-    steeringPivot.add(this.box(0.05, 0.18, 0.028, chromeMat, 0, -0.09, 0));
-    steeringPivot.add(this.box(0.11, 0.085, 0.04, darkPlastic, 0, -0.01, 0.01));
+    steeringPivot.add(this.box(0.42, 0.05, 0.03, chromeMat, 0, -0.02, 0));
+    steeringPivot.add(this.box(0.055, 0.21, 0.03, chromeMat, 0, -0.105, 0));
+    steeringPivot.add(this.box(0.13, 0.098, 0.044, darkPlastic, 0, -0.01, 0.012));
 
     // Driver left hand/arm stays anchored to steering wheel at 9 o'clock
     const sleeveMat = this.flatMat('#1D4ED8');
     const skinMat = this.flatMat('#FDBA74');
-    steeringPivot.add(this.box(0.072, 0.076, 0.072, skinMat, -0.175, 0.02, 0.02));
-    const armL = this.box(0.078, 0.078, 0.3, sleeveMat, -0.2, -0.05, 0.18);
+    steeringPivot.add(this.box(0.072, 0.076, 0.072, skinMat, -0.215, 0.02, 0.02));
+    const armL = this.box(0.078, 0.078, 0.3, sleeveMat, -0.24, -0.05, 0.18);
     armL.rotation.x = 0.42;
     armL.rotation.y = 0.16;
     steeringPivot.add(armL);
@@ -389,70 +412,70 @@ export class MeshFactory {
 
     // Driver right hand/arm is articulated separately so it reaches over to shift the 3D automatic lever!
     const rightHandGroup = new THREE.Group();
-    rightHandGroup.position.set(-0.085, 1.09, -0.43);
+    rightHandGroup.position.set(-0.065, 1.03, -0.42);
     rightHandGroup.add(this.box(0.072, 0.076, 0.072, skinMat, 0, 0, 0));
     root.add(rightHandGroup);
 
-    const rightArmMesh = this.box(0.078, 0.078, 0.32, sleeveMat, -0.05, 0.99, -0.25);
+    const rightArmMesh = this.box(0.078, 0.078, 0.32, sleeveMat, -0.02, 0.93, -0.24);
     root.add(rightArmMesh);
 
-    // Real-time Rear-View Mirror frame (top-center-right of landscape windshield)
-    root.add(this.box(0.48, 0.15, 0.04, darkPlastic, 0.02, 1.67, -0.68));
-    root.add(this.box(0.026, 0.12, 0.026, darkPlastic, 0.02, 1.79, -0.7));
+    // Real-time Rear-View Mirror frame (raised high near top edge so road stays unobstructed)
+    root.add(this.box(0.42, 0.125, 0.035, darkPlastic, 0.02, 1.90, -0.72));
+    root.add(this.box(0.024, 0.11, 0.024, darkPlastic, 0.02, 1.99, -0.73));
     const rearMirrorMat = new THREE.MeshBasicMaterial({ color: 0x334155 });
-    const rearMirrorPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.122), rearMirrorMat);
-    rearMirrorPlane.position.set(0.02, 1.67, -0.656);
+    const rearMirrorPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.10), rearMirrorMat);
+    rearMirrorPlane.position.set(0.02, 1.90, -0.698);
     root.add(rearMirrorPlane);
 
-    // Hanging mirror ornament pendulum (Nazar / Tesbih / Dice)
+    // Hanging mirror ornament pendulum (raised & compact so it never blocks horizon)
     const ornamentPivot = new THREE.Group();
-    ornamentPivot.position.set(0.02, 1.59, -0.66);
+    ornamentPivot.position.set(0.02, 1.83, -0.70);
     if (ornament !== 'none') {
-      const stringMesh = this.box(0.008, 0.1, 0.008, this.flatMat('#CBD5E1'), 0, -0.05, 0);
+      const stringMesh = this.box(0.008, 0.065, 0.008, this.flatMat('#CBD5E1'), 0, -0.032, 0);
       ornamentPivot.add(stringMesh);
       if (ornament === 'nazar') {
-        ornamentPivot.add(this.box(0.085, 0.085, 0.022, this.flatMat('#1D4ED8'), 0, -0.12, 0));
-        ornamentPivot.add(this.box(0.054, 0.054, 0.026, this.flatMat('#FFFFFF'), 0, -0.12, 0));
-        ornamentPivot.add(this.box(0.032, 0.032, 0.03, this.flatMat('#06B6D4'), 0, -0.12, 0));
-        ornamentPivot.add(this.box(0.016, 0.016, 0.034, this.flatMat('#0F172A'), 0, -0.12, 0));
+        ornamentPivot.add(this.box(0.076, 0.076, 0.02, this.flatMat('#1D4ED8'), 0, -0.10, 0));
+        ornamentPivot.add(this.box(0.048, 0.048, 0.024, this.flatMat('#FFFFFF'), 0, -0.10, 0));
+        ornamentPivot.add(this.box(0.028, 0.028, 0.028, this.flatMat('#06B6D4'), 0, -0.10, 0));
+        ornamentPivot.add(this.box(0.014, 0.014, 0.032, this.flatMat('#0F172A'), 0, -0.10, 0));
       } else if (ornament === 'tesbih') {
         const beadMat = this.flatMat('#D97706');
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * Math.PI * 2;
           ornamentPivot.add(
-            this.box(0.02, 0.02, 0.02, beadMat, Math.cos(a) * 0.036, -0.14 + Math.sin(a) * 0.04, 0),
+            this.box(0.018, 0.018, 0.018, beadMat, Math.cos(a) * 0.032, -0.10 + Math.sin(a) * 0.035, 0),
           );
         }
-        ornamentPivot.add(this.box(0.016, 0.048, 0.016, this.flatMat('#FACC15'), 0, -0.2, 0));
+        ornamentPivot.add(this.box(0.014, 0.042, 0.014, this.flatMat('#FACC15'), 0, -0.16, 0));
       } else if (ornament === 'dice') {
-        ornamentPivot.add(this.box(0.058, 0.058, 0.058, this.flatMat('#F8FAFC'), -0.025, -0.13, 0));
-        ornamentPivot.add(this.box(0.058, 0.058, 0.058, this.flatMat('#EF4444'), 0.035, -0.16, 0.01));
+        ornamentPivot.add(this.box(0.052, 0.052, 0.052, this.flatMat('#F8FAFC'), -0.022, -0.10, 0));
+        ornamentPivot.add(this.box(0.052, 0.052, 0.052, this.flatMat('#EF4444'), 0.032, -0.13, 0.01));
       }
     }
     root.add(ornamentPivot);
 
-    // Real-time Left & Right Side Mirrors (placed high so they stay clear above pedals/wheel!)
+    // Real-time Left & Right Side Mirrors (pushed outward and raised cleanly above enlarged HUD wheel)
     const mirrorHousingL = new THREE.Group();
-    mirrorHousingL.position.set(-1.18, 1.38, -0.74);
-    mirrorHousingL.rotation.y = 0.18;
-    mirrorHousingL.add(this.box(0.28, 0.18, 0.045, darkPlastic));
+    mirrorHousingL.position.set(-1.50, 1.54, -0.76);
+    mirrorHousingL.rotation.y = 0.2;
+    mirrorHousingL.add(this.box(0.25, 0.155, 0.042, darkPlastic));
     const leftMirrorPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.24, 0.145),
+      new THREE.PlaneGeometry(0.22, 0.128),
       new THREE.MeshBasicMaterial({ color: 0x334155 }),
     );
-    leftMirrorPlane.position.set(0, 0, 0.025);
+    leftMirrorPlane.position.set(0, 0, 0.024);
     mirrorHousingL.add(leftMirrorPlane);
     root.add(mirrorHousingL);
 
     const mirrorHousingR = new THREE.Group();
-    mirrorHousingR.position.set(1.06, 1.38, -0.74);
-    mirrorHousingR.rotation.y = -0.18;
-    mirrorHousingR.add(this.box(0.28, 0.18, 0.045, darkPlastic));
+    mirrorHousingR.position.set(1.40, 1.54, -0.76);
+    mirrorHousingR.rotation.y = -0.2;
+    mirrorHousingR.add(this.box(0.25, 0.155, 0.042, darkPlastic));
     const rightMirrorPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.24, 0.145),
+      new THREE.PlaneGeometry(0.22, 0.128),
       new THREE.MeshBasicMaterial({ color: 0x334155 }),
     );
-    rightMirrorPlane.position.set(0, 0, 0.025);
+    rightMirrorPlane.position.set(0, 0, 0.024);
     mirrorHousingR.add(rightMirrorPlane);
     root.add(mirrorHousingR);
 
@@ -507,26 +530,35 @@ export class MeshFactory {
     const hairMat = this.flatMat(palette.hair);
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
 
+    const leftLegPivot = new THREE.Group();
+    leftLegPivot.position.set(-0.11, 0.62, 0);
+    const rightLegPivot = new THREE.Group();
+    rightLegPivot.position.set(0.11, 0.62, 0);
+
     if (!seated) {
       root.add(this.createDropShadow(0.65, 0.55, 0.03));
-      // Legs
-      root.add(this.box(0.18, 0.62, 0.18, pantsMat, -0.11, 0.31, 0));
-      root.add(this.box(0.18, 0.62, 0.18, pantsMat, 0.11, 0.31, 0));
+      // Articulated legs pivoted at hips (y=0.62) for smooth walking stride
+      leftLegPivot.add(this.box(0.18, 0.62, 0.18, pantsMat, 0, -0.31, 0));
+      rightLegPivot.add(this.box(0.18, 0.62, 0.18, pantsMat, 0, -0.31, 0));
+      root.add(leftLegPivot, rightLegPivot);
     }
 
     const baseY = seated ? 0 : 0.62;
     // Torso
     root.add(this.box(0.46, 0.56, 0.26, shirtMat, 0, baseY + 0.28, 0));
-    // Cube Head
-    root.add(this.box(0.36, 0.36, 0.36, skinMat, 0, baseY + 0.74, 0));
-    // Hair or hat
-    root.add(this.box(0.39, 0.12, 0.39, hairMat, 0, baseY + 0.9, 0));
+
+    // Grouped head, hair, hat, and eyes
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, baseY + 0.74, 0);
+    headGroup.add(this.box(0.36, 0.36, 0.36, skinMat, 0, 0, 0));
+    headGroup.add(this.box(0.39, 0.12, 0.39, hairMat, 0, 0.16, 0));
     if (palette.hat) {
-      root.add(this.box(0.44, 0.14, 0.44, this.flatMat(palette.hat), 0, baseY + 0.96, 0));
+      headGroup.add(this.box(0.44, 0.14, 0.44, this.flatMat(palette.hat), 0, 0.22, 0));
     }
     // 2-pixel voxel eyes on -Z (front facing camera in backseat or street)
-    root.add(this.box(0.06, 0.06, 0.02, eyeMat, -0.08, baseY + 0.75, -0.185));
-    root.add(this.box(0.06, 0.06, 0.02, eyeMat, 0.08, baseY + 0.75, -0.185));
+    headGroup.add(this.box(0.06, 0.06, 0.02, eyeMat, -0.08, 0.01, -0.185));
+    headGroup.add(this.box(0.06, 0.06, 0.02, eyeMat, 0.08, 0.01, -0.185));
+    root.add(headGroup);
 
     const leftArmPivot = new THREE.Group();
     leftArmPivot.position.set(-0.31, baseY + 0.5, 0);
@@ -538,7 +570,7 @@ export class MeshFactory {
     rightArmPivot.add(this.box(0.14, 0.46, 0.14, shirtMat, 0, -0.2, 0));
     root.add(rightArmPivot);
 
-    return { root, leftArmPivot, rightArmPivot };
+    return { root, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot, headGroup };
   }
 
   createTrafficVehicle(kind: TrafficRig['kind'], color: string): TrafficRig {
@@ -803,39 +835,47 @@ export class MeshFactory {
     return g;
   }
 
-  createPickupBeacon(isDropoff = false): THREE.Group {
+  createPickupBeacon(mode: 'street' | 'radio' | 'dropoff' | boolean = 'street'): THREE.Group {
+    const resolved: 'street' | 'radio' | 'dropoff' =
+      typeof mode === 'boolean' ? (mode ? 'dropoff' : 'street') : mode;
     const g = new THREE.Group();
-    const color = isDropoff ? 0x22c55e : 0xfacc15;
+    const color = resolved === 'dropoff' ? 0x22c55e : resolved === 'radio' ? 0x06b6d4 : 0xfacc15;
     const mat = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
-      opacity: 0.42,
+      opacity: resolved === 'radio' ? 0.52 : 0.42,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.75, 24), mat);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.85, 24), mat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.08;
     g.add(ring);
 
+    const pillarHeight = resolved === 'dropoff' ? 7.0 : resolved === 'radio' ? 5.8 : 4.2;
     const pillar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.75, isDropoff ? 7.0 : 4.2, 12, 1, true),
+      new THREE.CylinderGeometry(0.18, 0.78, pillarHeight, 12, 1, true),
       new THREE.MeshBasicMaterial({
         color,
         transparent: true,
-        opacity: isDropoff ? 0.25 : 0.18,
+        opacity: resolved === 'street' ? 0.18 : 0.28,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
-    pillar.position.y = isDropoff ? 3.5 : 2.1;
+    pillar.position.y = pillarHeight / 2;
     g.add(pillar);
 
-    if (isDropoff) {
+    if (resolved === 'dropoff') {
       const signMat = new THREE.MeshBasicMaterial({
         map: this.textures.getShopSignTexture('HEDEF', '#16A34A', '#FFFFFF'),
       });
       g.add(this.box(2.4, 0.65, 0.12, signMat, 0, 4.2, 0));
+    } else if (resolved === 'radio') {
+      const signMat = new THREE.MeshBasicMaterial({
+        map: this.textures.getShopSignTexture('ÇAĞRI', '#0284C7', '#FEF08A'),
+      });
+      g.add(this.box(2.4, 0.65, 0.12, signMat, 0, 4.0, 0));
     }
     return g;
   }

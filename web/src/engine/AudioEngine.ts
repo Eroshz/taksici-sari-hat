@@ -257,6 +257,80 @@ export class AudioEngine {
     setTimeout(() => this.playTone(990, 0.14, 'sine', 0.08), 220);
   }
 
+  playDoorOpen(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted || this.paused) return;
+    const now = this.ctx.currentTime;
+    // High mechanical latch click
+    const latch = this.ctx.createOscillator();
+    const lg = this.ctx.createGain();
+    latch.type = 'triangle';
+    latch.frequency.setValueAtTime(780, now);
+    latch.frequency.exponentialRampToValueAtTime(420, now + 0.055);
+    lg.gain.setValueAtTime(0.001, now);
+    lg.gain.linearRampToValueAtTime(0.09, now + 0.008);
+    lg.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+    latch.connect(lg);
+    lg.connect(this.masterGain);
+    latch.start(now);
+    latch.stop(now + 0.075);
+
+    // Subtle soft air/hinge burst
+    const len = Math.floor(this.ctx.sampleRate * 0.12);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.sin((i / len) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env * 0.45;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(680, now);
+    filter.Q.value = 1.2;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.045, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    noise.connect(filter);
+    filter.connect(ng);
+    ng.connect(this.masterGain);
+    noise.start(now);
+  }
+
+  playDoorClose(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted || this.paused) return;
+    const now = this.ctx.currentTime;
+    // Deep satisfying car-door thump
+    const thump = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime(135, now);
+    thump.frequency.exponentialRampToValueAtTime(48, now + 0.14);
+    tg.gain.setValueAtTime(0.001, now);
+    tg.gain.linearRampToValueAtTime(0.22, now + 0.01);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    thump.connect(tg);
+    tg.connect(this.masterGain);
+    thump.start(now);
+    thump.stop(now + 0.16);
+
+    // Tiny metallic latch snap
+    const snap = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    snap.type = 'square';
+    snap.frequency.setValueAtTime(520, now + 0.015);
+    snap.frequency.exponentialRampToValueAtTime(240, now + 0.05);
+    sg.gain.setValueAtTime(0.001, now + 0.015);
+    sg.gain.linearRampToValueAtTime(0.04, now + 0.02);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    snap.connect(sg);
+    sg.connect(this.masterGain);
+    snap.start(now + 0.015);
+    snap.stop(now + 0.06);
+  }
+
   dispose(): void {
     try {
       this.ctx?.close();

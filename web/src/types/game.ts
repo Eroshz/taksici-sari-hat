@@ -241,6 +241,20 @@ export interface ContextualAction {
   progress?: number;
 }
 
+export interface BoardingStatus {
+  phase: 'pickup' | 'dropoff';
+  passengerName: string;
+  progress: number; // 0..1
+  isRadio?: boolean;
+}
+
+export interface RadioPickupInfo {
+  passengerName: string;
+  destination: string;
+  distanceMeters: number;
+  overshot: boolean;
+}
+
 export interface HudSnapshot {
   screen: ScreenMode;
   speedKmh: number;
@@ -268,6 +282,8 @@ export interface HudSnapshot {
   radarFlashAlpha: number;
   fare: ActiveFare | null;
   overshotDropoff: boolean;
+  boardingStatus: BoardingStatus | null;
+  radioPickup: RadioPickupInfo | null;
   pendingDispatch: DispatchOffer | null;
   activeDialogue: DialoguePrompt | null;
   activeSubtitle: { speaker: string; text: string; color?: string } | null;
@@ -300,6 +316,8 @@ declare global {
       triggerDispatchNow: () => void;
       acceptDispatchAndDialogue: () => void;
       triggerGearShiftNow: (fromGear?: number, toGear?: number, progress?: number) => void;
+      triggerPickupAnimNow: (progress?: number) => void;
+      triggerDropoffAnimNow: (progress?: number) => void;
       triggerToastNow: (text: string, subtext?: string) => void;
       setSpeedKmh: (kmh: number) => void;
       setSteering: (val: number) => void;

@@ -24,7 +24,7 @@ export class CameraAndMirrors {
   private menuOrbitAngle = 0.55;
 
   constructor(aspect: number) {
-    this.mainCamera = new THREE.PerspectiveCamera(62, aspect, 0.1, 340);
+    this.mainCamera = new THREE.PerspectiveCamera(74, aspect, 0.1, 380);
 
     // Wide rear-view mirror looking back through cabin (+Z)
     this.rearCam = new THREE.PerspectiveCamera(46, 2.8, 0.15, 130);
@@ -74,6 +74,7 @@ export class CameraAndMirrors {
     glanceInput: number,
     cockpit: CockpitRig,
     exteriorRoot: THREE.Group,
+    boardingCam?: { phase: 'pickup' | 'dropoff'; progress: number } | null,
   ): void {
     this.shakeAmp = Math.max(0, this.shakeAmp - dt * 1.4);
     const sx = (Math.random() - 0.5) * this.shakeAmp;
@@ -109,28 +110,38 @@ export class CameraAndMirrors {
 
     if (cameraMode === 'cockpit') {
       this.glanceOffset += (glanceInput - this.glanceOffset) * Math.min(1, dt * 8);
+      const boardingEase = boardingCam ? Math.sin(boardingCam.progress * Math.PI) : 0;
+      const effectiveGlance = this.glanceOffset + boardingEase * 0.48;
+
       cockpit.root.position.set(vehicle.lateralX, 0, 0);
       cockpit.root.rotation.set(vehicle.pitch * 0.4, vehicle.yawOffset * 0.28, vehicle.roll * 0.55);
 
-      const eyeX = vehicle.lateralX - 0.12 + this.glanceOffset * 0.14 + sx;
-      const eyeY = 1.46 + sy + Math.sin(vehicle.wheelSpin * 0.2) * (vehicle.speedKmh > 10 ? 0.006 : 0.001);
-      const eyeZ = 0.26;
+      const eyeX = vehicle.lateralX - 0.14 + this.glanceOffset * 0.18 + boardingEase * 0.12 + sx;
+      const eyeY = 1.56 + sy + Math.sin(vehicle.wheelSpin * 0.2) * (vehicle.speedKmh > 10 ? 0.006 : 0.001);
+      const eyeZ = 0.16;
 
-      this.mainCamera.fov = 66;
+      this.mainCamera.fov = 78 + Math.min(6, vehicle.speedKmh * 0.045);
       this.mainCamera.position.set(eyeX, eyeY, eyeZ);
-      // Straight-ahead panoramic driver gaze (never tilted permanently right!)
+      // Wide panoramic straight-ahead driver gaze (gentle rightward glance during passenger boarding)
       this.mainCamera.lookAt(
-        vehicle.lateralX - 0.04 + this.glanceOffset * 5.2 + vehicle.steeringAngle * 1.4,
-        1.27 - vehicle.pitch * 1.8,
-        -18,
+        vehicle.lateralX - 0.04 + effectiveGlance * 5.2 + vehicle.steeringAngle * 1.4,
+        1.32 - vehicle.pitch * 1.8,
+        -22,
       );
       this.mainCamera.updateProjectionMatrix();
     } else {
-      // Exterior 3rd-person landscape chase camera
-      this.mainCamera.fov = 58 + Math.min(8, vehicle.speedKmh * 0.045);
-      const targetCamX = vehicle.lateralX * 0.85 + sx;
-      this.mainCamera.position.set(targetCamX, 3.25 + sy, 7.0);
-      this.mainCamera.lookAt(vehicle.lateralX * 0.92, 1.15, -14);
+      // Wide exterior 3rd-person landscape chase camera (+ cinematic side swing on pickup/dropoff)
+      const ease = boardingCam ? Math.sin(boardingCam.progress * Math.PI) : 0;
+      this.mainCamera.fov = 68 + Math.min(10, vehicle.speedKmh * 0.06);
+      const targetCamX = vehicle.lateralX * 0.85 + sx + ease * 2.1;
+      const targetCamY = 3.65 + sy - ease * 0.65;
+      const targetCamZ = 7.65 - ease * 1.9;
+      this.mainCamera.position.set(targetCamX, targetCamY, targetCamZ);
+      this.mainCamera.lookAt(
+        vehicle.lateralX * (1 - ease) * 0.92 + vehicle.lateralX * ease + ease * 1.15,
+        1.25 - ease * 0.2,
+        -18 * (1 - ease) + 0.3 * ease,
+      );
       this.mainCamera.updateProjectionMatrix();
     }
   }

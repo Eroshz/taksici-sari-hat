@@ -316,4 +316,16 @@ describe('AutomaticTransmissionHysteresis', () => {
     expect(fare.signedRemainingMeters).toBe(-45);
     expect(fare.remainingMeters).toBe(0);
   });
+
+  it('creates radio dispatch offers with bounded 12s countdown and valid bargain fares', () => {
+    const offer = createOffer('radio', 'carsi', 'night', TAXI_BY_ID.sedan, () => 0.15);
+    expect(offer.source).toBe('radio');
+    expect(offer.maxSec).toBe(12);
+    expect(offer.remainingSec).toBe(12);
+    expect(offer.distanceMeters).toBeGreaterThanOrEqual(780);
+    if (offer.bargainFare !== null) {
+      expect(offer.bargainFare).toBeGreaterThan(0);
+      expect(offer.bargainFare % 5).toBe(0);
+    }
+  });
 });

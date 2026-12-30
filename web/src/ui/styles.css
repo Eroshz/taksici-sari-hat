@@ -196,6 +196,19 @@ input[type='text'] {
   background: #ef4444;
 }
 
+.taximeter-pill.dispatch-enroute {
+  border-color: #06b6d4;
+  box-shadow: 0 4px 14px rgba(6, 182, 212, 0.45);
+}
+
+.taximeter-pill.dispatch-enroute .taximeter-status {
+  background: #0284c7;
+}
+
+.taximeter-pill.dispatch-enroute .taximeter-val {
+  color: #38bdf8;
+}
+
 .taximeter-val {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 15px;
@@ -305,13 +318,13 @@ input[type='text'] {
 .subtitle-pill {
   position: fixed;
   bottom: calc(11px + var(--safe-b));
-  left: 44%;
+  left: 50%;
   transform: translateX(-50%);
   background: rgba(15, 23, 42, 0.88);
   border: 1.5px solid rgba(250, 204, 21, 0.5);
   border-radius: 10px;
   padding: 5px 12px;
-  max-width: 31vw;
+  max-width: 28vw;
   text-align: center;
   font-size: 11px;
   font-weight: 700;
@@ -321,12 +334,47 @@ input[type='text'] {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
 }
 
+/* ---- Boarding Progress Pill ---- */
+.boarding-pill {
+  background: rgba(15, 23, 42, 0.92);
+  border: 2px solid #06b6d4;
+  color: #e0f2fe;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 5px 12px;
+  border-radius: 10px;
+  min-width: 170px;
+  text-align: center;
+  box-shadow: 0 4px 14px rgba(6, 182, 212, 0.45);
+}
+.boarding-pill.dropoff {
+  border-color: #22c55e;
+  color: #dcfce7;
+  box-shadow: 0 4px 14px rgba(34, 197, 94, 0.45);
+}
+.boarding-bar {
+  height: 4px;
+  margin-top: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.boarding-bar-fill {
+  height: 100%;
+  background: #38bdf8;
+  border-radius: 99px;
+  transition: width 0.08s linear;
+}
+.boarding-pill.dropoff .boarding-bar-fill {
+  background: #4ade80;
+}
+
 /* ---- Dispatch Radio Card (Top Right under bar) ---- */
 .dispatch-card {
   position: fixed;
   top: calc(50px + var(--safe-t));
   right: calc(12px + var(--safe-r));
-  width: 245px;
+  width: 248px;
   background: var(--bg-glass-strong);
   border: 2px solid var(--yellow);
   border-radius: 14px;
@@ -345,6 +393,16 @@ input[type='text'] {
   color: var(--yellow);
   margin-bottom: 4px;
   letter-spacing: 0.4px;
+}
+.dispatch-sec {
+  background: rgba(250, 204, 21, 0.2);
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  color: #fef08a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 99px;
 }
 .dispatch-title {
   font-size: 13px;
@@ -419,7 +477,18 @@ input[type='text'] {
   font-size: 12px;
   font-weight: 800;
   color: #fff;
+  margin-bottom: 5px;
+}
+.dialogue-timer {
+  height: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 4px;
+  overflow: hidden;
   margin-bottom: 6px;
+}
+.dialogue-timer-fill {
+  height: 100%;
+  background: #38bdf8;
 }
 .dialogue-opts {
   display: flex;
@@ -454,8 +523,8 @@ input[type='text'] {
 }
 
 .wheel-pad {
-  width: 108px;
-  height: 108px;
+  width: clamp(146px, 39vh, 174px);
+  height: clamp(146px, 39vh, 174px);
   pointer-events: auto;
   touch-action: none;
   display: flex;
@@ -465,10 +534,15 @@ input[type='text'] {
 }
 
 .wheel-svg {
-  width: 104px;
-  height: 104px;
-  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.55));
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6));
   will-change: transform;
+  transition: filter 0.12s ease;
+}
+
+.wheel-pad.active .wheel-svg {
+  filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.65));
 }
 
 .steer-buttons {
@@ -477,13 +551,13 @@ input[type='text'] {
   pointer-events: auto;
 }
 .steer-btn {
-  width: 62px;
-  height: 70px;
+  width: 74px;
+  height: 82px;
   border-radius: 14px;
   background: rgba(15, 23, 42, 0.8);
   border: 2px solid rgba(248, 250, 252, 0.35);
   color: #fff;
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 900;
   display: flex;
   align-items: center;

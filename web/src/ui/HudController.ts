@@ -26,7 +26,12 @@ function esc(s: string): string {
 export class HudController {
   private garageTab: GarageTab = 'taxis';
   private lastScreenKey = '';
-  private lastDynamicKey = '';
+  private lastAlertsKey = '';
+  private lastDispatchId = '';
+  private lastDialogueId = '';
+  private lastContextKey = '';
+  private handledDispatchId = '';
+  private handledDialogueId = '';
   private lastShiftSeq = -1;
   private latestSnapshot: HudSnapshot | null = null;
 
@@ -39,14 +44,18 @@ export class HudController {
   private btnRightPointers = new Set<number>();
   private keyState = new Set<string>();
 
-  // Separate persistent layers: active touch controls are NEVER destroyed when toasts/cards update!
+  // Separate persistent layers: active touch controls, dispatch card, and dialogue card NEVER wipe each other!
   private controlsLayerEl: HTMLDivElement;
-  private dynamicLayerEl: HTMLDivElement;
+  private alertsLayerEl: HTMLDivElement;
+  private dispatchHostEl: HTMLDivElement;
+  private dialogueHostEl: HTMLDivElement;
+  private contextHostEl: HTMLDivElement;
   private globalToastEl: HTMLDivElement;
   private radarFlashEl: HTMLDivElement;
   private lastToastId = -1;
 
   // Fast-updated refs inside persistent playing HUD
+  private wheelPadEl: HTMLElement | null = null;
   private wheelSvgEl: SVGSVGElement | null = null;
   private speedValEl: HTMLElement | null = null;
   private rpmValEl: HTMLElement | null = null;
@@ -68,13 +77,20 @@ export class HudController {
   private meterMetaEl: HTMLElement | null = null;
   private gearToggleBtnEl: HTMLButtonElement | null = null;
   private camToggleBtnEl: HTMLButtonElement | null = null;
+  private dispSecEl: HTMLElement | null = null;
+  private dispFillEl: HTMLElement | null = null;
+  private dlgFillEl: HTMLElement | null = null;
+  private boardingFillEl: HTMLElement | null = null;
 
   constructor(
     private root: HTMLElement,
     private engine: GameEngine,
   ) {
     this.controlsLayerEl = document.createElement('div');
-    this.dynamicLayerEl = document.createElement('div');
+    this.alertsLayerEl = document.createElement('div');
+    this.dispatchHostEl = document.createElement('div');
+    this.dialogueHostEl = document.createElement('div');
+    this.contextHostEl = document.createElement('div');
     this.globalToastEl = document.createElement('div');
     this.globalToastEl.className = 'global-toast-host';
 
@@ -83,7 +99,10 @@ export class HudController {
     this.radarFlashEl.style.opacity = '0';
 
     this.root.appendChild(this.controlsLayerEl);
-    this.root.appendChild(this.dynamicLayerEl);
+    this.root.appendChild(this.alertsLayerEl);
+    this.root.appendChild(this.dispatchHostEl);
+    this.root.appendChild(this.dialogueHostEl);
+    this.root.appendChild(this.contextHostEl);
     this.root.appendChild(this.globalToastEl);
     this.root.appendChild(this.radarFlashEl);
 
@@ -131,6 +150,7 @@ export class HudController {
     const endPointer = (e: PointerEvent) => {
       if (this.wheelPointerId === e.pointerId) {
         this.wheelPointerId = null;
+        this.wheelPadEl?.classList.remove('active');
         this.engine.setSteer(0);
       }
       if (this.gasPointers.delete(e.pointerId)) {
@@ -163,7 +183,7 @@ export class HudController {
     window.addEventListener('pointermove', (e) => {
       if (this.wheelPointerId === e.pointerId) {
         const delta = e.clientX - this.wheelCenterX;
-        const normalized = Math.max(-1, Math.min(1, delta / 52));
+        const normalized = Math.max(-1, Math.min(1, delta / 68));
         this.engine.setSteer(normalized);
       }
     });
@@ -171,10 +191,26 @@ export class HudController {
 
   private clearActivePointers(): void {
     this.wheelPointerId = null;
+    this.wheelPadEl?.classList.remove('active');
     this.gasPointers.clear();
     this.brakePointers.clear();
     this.btnLeftPointers.clear();
     this.btnRightPointers.clear();
+  }
+
+  private clearPlayingDynamicHosts(): void {
+    this.lastAlertsKey = '';
+    this.lastDispatchId = '';
+    this.lastDialogueId = '';
+    this.lastContextKey = '';
+    this.dispSecEl = null;
+    this.dispFillEl = null;
+    this.dlgFillEl = null;
+    this.boardingFillEl = null;
+    this.alertsLayerEl.innerHTML = '';
+    this.dispatchHostEl.innerHTML = '';
+    this.dialogueHostEl.innerHTML = '';
+    this.contextHostEl.innerHTML = '';
   }
 
   public update(snap: HudSnapshot): void {
@@ -215,7 +251,7 @@ export class HudController {
         this.clearActivePointers();
       }
       this.lastScreenKey = screenKey;
-      this.lastDynamicKey = '';
+      this.clearPlayingDynamicHosts();
       this.renderScreenLayer(snap);
     }
 
@@ -236,34 +272,56 @@ export class HudController {
       this.globalToastEl.innerHTML = '';
     }
 
-    // 3. Dynamic playing overlays (separate from persistent pedals/wheel DOM!)
+    // 3. Isolated dynamic playing overlays (never mutually wiping each other!)
     if (snap.screen === 'playing') {
-      const dynamicKey = [
-        snap.pendingDispatch?.id ?? '',
-        snap.activeDialogue?.id ?? '',
+      const alertsKey = [
+        snap.activeDialogue?.id ? 'dlg' : '',
         snap.activeSubtitle?.text ?? '',
         snap.notification?.id ?? '',
-        snap.contextAction.type,
-        snap.contextAction.label,
         snap.radarAheadMeters !== null ? Math.round(snap.radarAheadMeters / 15) : -1,
         snap.makasCombo >= 2 && snap.makasTimer > 0 ? snap.makasCombo : 0,
         snap.outOfFuelPrompt ? 'oof' : '',
+        snap.boardingStatus ? `${snap.boardingStatus.phase}:${snap.boardingStatus.passengerName}` : '',
       ].join('|');
+      if (alertsKey !== this.lastAlertsKey) {
+        this.lastAlertsKey = alertsKey;
+        this.renderAlertsLayer(snap);
+      }
 
-      if (dynamicKey !== this.lastDynamicKey) {
-        this.lastDynamicKey = dynamicKey;
-        this.renderPlayingDynamicLayer(snap);
+      const dispId = snap.pendingDispatch?.id ?? '';
+      if (dispId !== this.lastDispatchId) {
+        this.lastDispatchId = dispId;
+        this.handledDispatchId = '';
+        this.renderDispatchHost(snap);
+      }
+
+      const dlgId = snap.activeDialogue?.id ?? '';
+      if (dlgId !== this.lastDialogueId) {
+        this.lastDialogueId = dlgId;
+        this.handledDialogueId = '';
+        this.renderDialogueHost(snap);
+      }
+
+      const ctxKey = `${snap.contextAction.type}|${snap.contextAction.label}`;
+      if (ctxKey !== this.lastContextKey) {
+        this.lastContextKey = ctxKey;
+        this.renderContextHost(snap);
       }
 
       this.updateFastPlayingHud(snap);
-    } else if (this.dynamicLayerEl.innerHTML !== '') {
-      this.dynamicLayerEl.innerHTML = '';
+    } else if (
+      this.alertsLayerEl.innerHTML !== '' ||
+      this.dispatchHostEl.innerHTML !== '' ||
+      this.dialogueHostEl.innerHTML !== '' ||
+      this.contextHostEl.innerHTML !== ''
+    ) {
+      this.clearPlayingDynamicHosts();
     }
   }
 
   private updateFastPlayingHud(snap: HudSnapshot): void {
     if (this.wheelSvgEl) {
-      this.wheelSvgEl.style.transform = `rotate(${(snap.steeringAngle * 72).toFixed(1)}deg)`;
+      this.wheelSvgEl.style.transform = `rotate(${(snap.steeringAngle * 92).toFixed(1)}deg)`;
     }
     if (this.speedValEl) this.speedValEl.textContent = String(snap.speedKmh);
     if (this.rpmValEl) this.rpmValEl.textContent = `${Math.round(snap.rpm)} d/dk`;
@@ -347,6 +405,7 @@ export class HudController {
     if (this.meterBoxEl && this.meterStatusEl && this.meterAmountEl && this.meterMetaEl) {
       if (snap.fare) {
         this.meterBoxEl.classList.add('occupied');
+        this.meterBoxEl.classList.remove('dispatch-enroute');
         this.meterStatusEl.textContent = snap.overshotDropoff
           ? 'GEÇTİN'
           : snap.fare.useFixedBargain
@@ -358,8 +417,14 @@ export class HudController {
         this.meterMetaEl.textContent = snap.overshotDropoff
           ? `${snap.fare.destination} • DUR!`
           : `${snap.fare.destination} • ${snap.fare.remainingMeters}m`;
-      } else {
+      } else if (snap.radioPickup) {
         this.meterBoxEl.classList.remove('occupied');
+        this.meterBoxEl.classList.add('dispatch-enroute');
+        this.meterStatusEl.textContent = snap.radioPickup.overshot ? 'GEÇTİN' : 'ÇAĞRI';
+        this.meterAmountEl.textContent = snap.radioPickup.overshot ? 'DUR!' : `${snap.radioPickup.distanceMeters}m`;
+        this.meterMetaEl.textContent = `${snap.radioPickup.passengerName} → ${snap.radioPickup.destination}`;
+      } else {
+        this.meterBoxEl.classList.remove('occupied', 'dispatch-enroute');
         this.meterStatusEl.textContent = 'BOŞ';
         this.meterAmountEl.textContent = '0 TL';
         this.meterMetaEl.textContent = TARIFF_CONFIG[snap.shift].label;
@@ -367,15 +432,27 @@ export class HudController {
     }
 
     if (snap.pendingDispatch) {
-      const fill = this.dynamicLayerEl.querySelector('.dispatch-timer-fill') as HTMLElement | null;
-      if (fill) {
-        const pct = Math.max(0, (snap.pendingDispatch.remainingSec / snap.pendingDispatch.maxSec) * 100);
-        fill.style.width = `${pct}%`;
+      const pct = Math.max(0, Math.min(100, (snap.pendingDispatch.remainingSec / Math.max(1, snap.pendingDispatch.maxSec)) * 100));
+      if (this.dispFillEl) {
+        this.dispFillEl.style.width = `${pct.toFixed(1)}%`;
       }
+      if (this.dispSecEl) {
+        this.dispSecEl.textContent = `${Math.ceil(snap.pendingDispatch.remainingSec)}s`;
+      }
+    }
+
+    if (snap.activeDialogue && this.dlgFillEl) {
+      const pct = Math.max(0, Math.min(100, (snap.activeDialogue.remaining / Math.max(1, snap.activeDialogue.expiresIn)) * 100));
+      this.dlgFillEl.style.width = `${pct.toFixed(1)}%`;
+    }
+
+    if (snap.boardingStatus && this.boardingFillEl) {
+      this.boardingFillEl.style.width = `${Math.round(snap.boardingStatus.progress * 100)}%`;
     }
   }
 
   private renderScreenLayer(snap: HudSnapshot): void {
+    this.wheelPadEl = null;
     this.wheelSvgEl = null;
     this.speedValEl = null;
     this.rpmValEl = null;
@@ -455,7 +532,7 @@ export class HudController {
             <button class="btn-secondary" id="btn-mute">${snap.save.settings.muted ? '🔇 Ses Kapalı' : '🔊 Ses Açık'}</button>
           </div>
           <div style="margin-top:auto;font-size:10px;color:#94a3b8;text-align:center">
-            ${snap.save.totalRides} Sefer • En İyi Makas x${snap.save.bestMakasCombo} • v1.1
+            ${snap.save.totalRides} Sefer • En İyi Makas x${snap.save.bestMakasCombo} • v1.2
           </div>
         </div>
       </div>
@@ -779,13 +856,16 @@ export class HudController {
         ? `
           <div class="wheel-pad" id="wheel-pad">
             <svg class="wheel-svg" id="wheel-svg" viewBox="0 0 120 120" aria-label="Direksiyon">
-              <circle cx="60" cy="60" r="48" fill="none" stroke="#1e293b" stroke-width="14"/>
-              <circle cx="60" cy="60" r="48" fill="none" stroke="#64748b" stroke-width="9"/>
-              <rect x="54" y="5" width="12" height="15" rx="3" fill="#facc15"/>
-              <line x1="16" y1="60" x2="104" y2="60" stroke="#475569" stroke-width="11" stroke-linecap="round"/>
-              <line x1="60" y1="60" x2="60" y2="104" stroke="#475569" stroke-width="11" stroke-linecap="round"/>
-              <circle cx="60" cy="60" r="15" fill="#0f172a" stroke="#facc15" stroke-width="3"/>
-              <text x="60" y="64" text-anchor="middle" fill="#facc15" font-size="9" font-weight="900">TKS</text>
+              <circle cx="60" cy="60" r="49" fill="none" stroke="#0f172a" stroke-width="18"/>
+              <circle cx="60" cy="60" r="49" fill="none" stroke="#475569" stroke-width="11"/>
+              <circle cx="60" cy="60" r="49" fill="none" stroke="#94a3b8" stroke-width="2" opacity="0.45"/>
+              <rect x="52" y="3" width="16" height="17" rx="4" fill="#facc15" stroke="#0f172a" stroke-width="2"/>
+              <rect x="4" y="45" width="12" height="30" rx="5" fill="#1e293b" stroke="#facc15" stroke-width="1.5"/>
+              <rect x="104" y="45" width="12" height="30" rx="5" fill="#1e293b" stroke="#facc15" stroke-width="1.5"/>
+              <line x1="16" y1="60" x2="104" y2="60" stroke="#334155" stroke-width="13" stroke-linecap="round"/>
+              <line x1="60" y1="60" x2="60" y2="105" stroke="#334155" stroke-width="13" stroke-linecap="round"/>
+              <circle cx="60" cy="60" r="17" fill="#0f172a" stroke="#facc15" stroke-width="3.5"/>
+              <text x="60" y="64" text-anchor="middle" fill="#facc15" font-size="9.5" font-weight="900">TKS</text>
             </svg>
           </div>`
         : `
@@ -857,6 +937,7 @@ export class HudController {
     `;
 
     // Cache fast DOM references once per persistent HUD shell mount
+    this.wheelPadEl = this.controlsLayerEl.querySelector('#wheel-pad');
     this.wheelSvgEl = this.controlsLayerEl.querySelector('#wheel-svg');
     this.speedValEl = this.controlsLayerEl.querySelector('#speed-val');
     this.rpmValEl = this.controlsLayerEl.querySelector('#rpm-val');
@@ -888,14 +969,15 @@ export class HudController {
     };
 
     // Bind persistent multi-touch controls with guarded pointer capture
-    const wheelPad = this.controlsLayerEl.querySelector('#wheel-pad') as HTMLElement | null;
+    const wheelPad = this.wheelPadEl;
     wheelPad?.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.wheelPointerId = e.pointerId;
+      wheelPad.classList.add('active');
       tryCapture(wheelPad, e.pointerId);
       const rect = wheelPad.getBoundingClientRect();
       this.wheelCenterX = rect.left + rect.width / 2;
-      this.engine.setSteer(Math.max(-1, Math.min(1, (e.clientX - this.wheelCenterX) / 52)));
+      this.engine.setSteer(Math.max(-1, Math.min(1, (e.clientX - this.wheelCenterX) / 68)));
     });
 
     const steerL = this.controlsLayerEl.querySelector('#btn-steer-l') as HTMLElement | null;
@@ -952,46 +1034,24 @@ export class HudController {
     this.controlsLayerEl.querySelector('#btn-gear')?.addEventListener('click', () => this.engine.toggleGear());
   }
 
-  private renderPlayingDynamicLayer(snap: HudSnapshot): void {
-    const dispatchHtml = snap.pendingDispatch
+  private renderAlertsLayer(snap: HudSnapshot): void {
+    const boardingHtml = snap.boardingStatus
       ? `
-        <div class="dispatch-card">
-          <div class="dispatch-head">
-            <span>📻 TELSİZ ÇAĞRI ${snap.pendingDispatch.isVip ? '• VIP' : ''}</span>
-            <span>${ARCHETYPE_INFO[snap.pendingDispatch.archetype].icon} ${ARCHETYPE_INFO[snap.pendingDispatch.archetype].label}</span>
-          </div>
-          <div class="dispatch-title">${esc(snap.pendingDispatch.passengerName)}</div>
-          <div class="dispatch-sub">→ ${esc(snap.pendingDispatch.destination)} (${snap.pendingDispatch.distanceMeters}m)${snap.pendingDispatch.bonusTip > 0 ? ` • +${snap.pendingDispatch.bonusTip}₺` : ''}</div>
-          <div class="dispatch-timer"><div class="dispatch-timer-fill" style="width:${(snap.pendingDispatch.remainingSec / snap.pendingDispatch.maxSec) * 100}%"></div></div>
-          <div class="dispatch-actions">
-            <button class="btn-accept" id="btn-disp-ok">KABUL</button>
-            ${snap.pendingDispatch.bargainFare !== null ? `<button class="btn-bargain" id="btn-disp-bg">${snap.pendingDispatch.bargainFare}₺ SABİT</button>` : ''}
-            <button class="btn-pass" id="btn-disp-no">PAS</button>
-          </div>
-        </div>`
-      : '';
-
-    const dialogueHtml = snap.activeDialogue
-      ? `
-        <div class="dialogue-card">
-          <div class="dialogue-speaker">💬 ${esc(snap.activeDialogue.speaker)}</div>
-          <div class="dialogue-q">“${esc(snap.activeDialogue.question)}”</div>
-          <div class="dialogue-opts">
-            ${snap.activeDialogue.options
-              .map((o) => `<button data-dopt="${o.id}">${esc(o.label)}</button>`)
-              .join('')}
-          </div>
+        <div class="boarding-pill ${snap.boardingStatus.phase}">
+          <div>🚪 ${esc(snap.boardingStatus.passengerName)} ${snap.boardingStatus.phase === 'pickup' ? 'biniyor...' : 'iniyor...'}</div>
+          <div class="boarding-bar"><div class="boarding-bar-fill" id="boarding-fill" style="width:${Math.round(snap.boardingStatus.progress * 100)}%"></div></div>
         </div>`
       : '';
 
     const alertsHtml = snap.activeDialogue
-      ? ''
+      ? boardingHtml
       : `
       <div class="floating-alerts">
-        ${snap.radarAheadMeters !== null ? `<div class="radar-pill">📷 RADAR ${snap.radarAheadMeters}m • MAX ${snap.speedLimit}</div>` : ''}
-        ${snap.makasCombo >= 2 && snap.makasTimer > 0 ? `<div class="makas-badge">🔥 MAKAS x${snap.makasCombo}</div>` : ''}
+        ${boardingHtml}
+        ${!snap.boardingStatus && snap.radarAheadMeters !== null ? `<div class="radar-pill">📷 RADAR ${snap.radarAheadMeters}m • MAX ${snap.speedLimit}</div>` : ''}
+        ${!snap.boardingStatus && snap.makasCombo >= 2 && snap.makasTimer > 0 ? `<div class="makas-badge">🔥 MAKAS x${snap.makasCombo}</div>` : ''}
         ${
-          snap.notification
+          !snap.boardingStatus && snap.notification
             ? `<div class="toast-banner ${snap.notification.kind}">
                 <div>${esc(snap.notification.text)}</div>
                 ${snap.notification.subtext ? `<div class="toast-sub">${esc(snap.notification.subtext)}</div>` : ''}
@@ -999,11 +1059,6 @@ export class HudController {
             : ''
         }
       </div>`;
-
-    const ctxBtnHtml =
-      snap.contextAction.type !== 'none'
-        ? `<div class="context-btn-host"><button class="context-btn ${snap.contextAction.type}" id="btn-context">${esc(snap.contextAction.label)}</button></div>`
-        : '';
 
     const oofHtml = snap.outOfFuelPrompt
       ? `
@@ -1014,12 +1069,9 @@ export class HudController {
         </div>`
       : '';
 
-    this.dynamicLayerEl.innerHTML = `
+    this.alertsLayerEl.innerHTML = `
       ${alertsHtml}
-      ${dispatchHtml}
-      ${dialogueHtml}
       ${oofHtml}
-      ${ctxBtnHtml}
       ${
         snap.activeSubtitle
           ? `<div class="subtitle-pill" style="color:${snap.activeSubtitle.color ?? '#fff'}">
@@ -1029,13 +1081,97 @@ export class HudController {
       }
     `;
 
-    this.dynamicLayerEl.querySelector('#btn-context')?.addEventListener('click', () => this.engine.triggerContextAction());
-    this.dynamicLayerEl.querySelector('#btn-rescue')?.addEventListener('click', () => this.engine.buyEmergencyFuel());
-    this.dynamicLayerEl.querySelector('#btn-disp-ok')?.addEventListener('click', () => this.engine.acceptDispatch(false));
-    this.dynamicLayerEl.querySelector('#btn-disp-bg')?.addEventListener('click', () => this.engine.acceptDispatch(true));
-    this.dynamicLayerEl.querySelector('#btn-disp-no')?.addEventListener('click', () => this.engine.rejectDispatch());
-    this.dynamicLayerEl.querySelectorAll('[data-dopt]').forEach((b) => {
-      b.addEventListener('click', () => this.engine.pickDialogueOption(b.getAttribute('data-dopt')!));
+    this.boardingFillEl = this.alertsLayerEl.querySelector('#boarding-fill');
+    this.alertsLayerEl.querySelector('#btn-rescue')?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.engine.buyEmergencyFuel();
+    });
+  }
+
+  private renderDispatchHost(snap: HudSnapshot): void {
+    this.dispSecEl = null;
+    this.dispFillEl = null;
+    const d = snap.pendingDispatch;
+    if (!d) {
+      this.dispatchHostEl.innerHTML = '';
+      return;
+    }
+
+    const pct = Math.max(0, Math.min(100, (d.remainingSec / Math.max(1, d.maxSec)) * 100));
+    this.dispatchHostEl.innerHTML = `
+      <div class="dispatch-card">
+        <div class="dispatch-head">
+          <span>📻 TELSİZ ÇAĞRI ${d.isVip ? '• VIP' : ''}</span>
+          <span class="dispatch-sec" id="disp-sec">${Math.ceil(d.remainingSec)}s</span>
+        </div>
+        <div class="dispatch-title">${esc(d.passengerName)} <span style="font-size:10px;opacity:.85">• ${ARCHETYPE_INFO[d.archetype].icon} ${ARCHETYPE_INFO[d.archetype].label}</span></div>
+        <div class="dispatch-sub">→ ${esc(d.destination)} (${d.distanceMeters}m)${d.bonusTip > 0 ? ` • +${d.bonusTip}₺` : ''}</div>
+        <div class="dispatch-timer"><div class="dispatch-timer-fill" id="disp-fill" style="width:${pct.toFixed(1)}%"></div></div>
+        <div class="dispatch-actions">
+          <button class="btn-accept" id="btn-disp-ok">KABUL</button>
+          ${d.bargainFare !== null ? `<button class="btn-bargain" id="btn-disp-bg">${d.bargainFare}₺ SABİT</button>` : ''}
+          <button class="btn-pass" id="btn-disp-no">PAS</button>
+        </div>
+      </div>`;
+
+    this.dispSecEl = this.dispatchHostEl.querySelector('#disp-sec');
+    this.dispFillEl = this.dispatchHostEl.querySelector('#disp-fill');
+
+    const handleOnce = (id: string, fn: () => void) => (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (this.handledDispatchId === id) return;
+      this.handledDispatchId = id;
+      fn();
+    };
+    this.dispatchHostEl.querySelector('#btn-disp-ok')?.addEventListener('pointerdown', handleOnce(d.id, () => this.engine.acceptDispatch(false)));
+    this.dispatchHostEl.querySelector('#btn-disp-bg')?.addEventListener('pointerdown', handleOnce(d.id, () => this.engine.acceptDispatch(true)));
+    this.dispatchHostEl.querySelector('#btn-disp-no')?.addEventListener('pointerdown', handleOnce(d.id, () => this.engine.rejectDispatch()));
+  }
+
+  private renderDialogueHost(snap: HudSnapshot): void {
+    this.dlgFillEl = null;
+    const dlg = snap.activeDialogue;
+    if (!dlg) {
+      this.dialogueHostEl.innerHTML = '';
+      return;
+    }
+
+    const pct = Math.max(0, Math.min(100, (dlg.remaining / Math.max(1, dlg.expiresIn)) * 100));
+    this.dialogueHostEl.innerHTML = `
+      <div class="dialogue-card">
+        <div class="dialogue-speaker">💬 ${esc(dlg.speaker)}</div>
+        <div class="dialogue-q">“${esc(dlg.question)}”</div>
+        <div class="dialogue-timer"><div class="dialogue-timer-fill" id="dlg-fill" style="width:${pct.toFixed(1)}%"></div></div>
+        <div class="dialogue-opts">
+          ${dlg.options.map((o) => `<button data-dopt="${o.id}">${esc(o.label)}</button>`).join('')}
+        </div>
+      </div>`;
+
+    this.dlgFillEl = this.dialogueHostEl.querySelector('#dlg-fill');
+
+    this.dialogueHostEl.querySelectorAll('[data-dopt]').forEach((b) => {
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.handledDialogueId === dlg.id) return;
+        this.handledDialogueId = dlg.id;
+        this.engine.pickDialogueOption(b.getAttribute('data-dopt')!);
+      });
+    });
+  }
+
+  private renderContextHost(snap: HudSnapshot): void {
+    if (snap.contextAction.type === 'none') {
+      this.contextHostEl.innerHTML = '';
+      return;
+    }
+    this.contextHostEl.innerHTML = `<div class="context-btn-host"><button class="context-btn ${snap.contextAction.type}" id="btn-context">${esc(snap.contextAction.label)}</button></div>`;
+    this.contextHostEl.querySelector('#btn-context')?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.engine.triggerContextAction();
     });
   }
 }

@@ -32,6 +32,7 @@ import {
 } from '../gameplay/TaksimetreSystem';
 import type {
   ActiveFare,
+  BoardingStatus,
   CameraMode,
   ContextualAction,
   DialoguePrompt,
@@ -44,6 +45,7 @@ import type {
   OrnamentType,
   PlayerSaveData,
   QualityLevel,
+  RadioPickupInfo,
   ReceiptSummary,
   ScreenMode,
   ShiftTime,
@@ -71,6 +73,27 @@ interface StreetPassengerSpawn {
   charRig: VoxelCharacterRig;
   beacon: THREE.Group;
   wavePhase: number;
+  isRadioPickup: boolean;
+  useBargain: boolean;
+  overshot: boolean;
+  overshotWarned: boolean;
+}
+
+interface BoardingAnimation {
+  phase: 'pickup' | 'dropoff';
+  progress: number;
+  duration: number;
+  offer?: DispatchOffer;
+  useBargain?: boolean;
+  passengerName: string;
+  isRadio?: boolean;
+  charRig: VoxelCharacterRig;
+  startX: number;
+  startZ: number;
+  doorOpenPlayed: boolean;
+  doorClosePlayed: boolean;
+  seatImpulseApplied: boolean;
+  holdForDebug: boolean;
 }
 
 export class GameEngine {
@@ -91,6 +114,7 @@ export class GameEngine {
   private rearPassengerRig: VoxelCharacterRig | null = null;
   private streetPassenger: StreetPassengerSpawn | null = null;
   private dropoffBeacon: THREE.Group | null = null;
+  private boardingAnim: BoardingAnimation | null = null;
 
   public save: PlayerSaveData;
   private vehicle: VehicleState;
@@ -122,8 +146,10 @@ export class GameEngine {
   private leverAngle = 0.08;
   private tmpWheelHandPos = new THREE.Vector3();
   private tmpKnobPos = new THREE.Vector3();
-  private tmpShoulderPos = new THREE.Vector3(0.06, 0.89, 0.04);
+  private tmpShoulderPos = new THREE.Vector3(0.08, 0.84, 0.04);
   private tmpArmMid = new THREE.Vector3();
+  private tmpArmDir = new THREE.Vector3();
+  private tmpZAxis = new THREE.Vector3(0, 0, 1);
   private overshotDropoff = false;
 
   private streetSpawnCooldown = 3.5;
@@ -249,7 +275,9 @@ export class GameEngine {
       acceptDispatchAndDialogue: () => {
         if (!this.pendingDispatch) this.spawnRadioDispatch();
         if (this.pendingDispatch) {
-          this.acceptDispatch(false);
+          const offer = this.pendingDispatch;
+          this.pendingDispatch = null;
+          this.startFare(offer, false);
         }
         if (this.activeFare) {
           this.activeFare.traveledMeters = this.activeFare.totalDistanceMeters * 0.48;
@@ -272,6 +300,76 @@ export class GameEngine {
         this.shiftAnimTimer = this.shiftAnimDuration * (1 - Math.max(0.05, Math.min(0.95, progress)));
         this.shiftAnimHold = true;
         this.updateCockpitGearAnim(0);
+        this.emitHud();
+      },
+      triggerPickupAnimNow: (progress = 0.46) => {
+        this.clearBoardingAnim();
+        this.clearStreetPassenger();
+        this.activeFare = null;
+        this.activeDialogue = null;
+        this.pendingDispatch = null;
+        this.setBackseatPassenger(null);
+        const offer = createOffer('radio', this.currentDistrictSpec.id, this.save.settings.shift, getEffectiveTaxiStats(this.save));
+        const charRig = this.meshes.createVoxelCharacter(offer.colorPalette, false);
+        this.scene.add(charRig.root);
+        this.vehicle.lateralX = 3.2;
+        this.vehicle.speedMs = 0;
+        this.vehicle.speedKmh = 0;
+        this.boardingAnim = {
+          phase: 'pickup',
+          progress: Math.max(0.05, Math.min(0.95, progress)),
+          duration: 1.65,
+          offer,
+          useBargain: false,
+          passengerName: offer.passengerName,
+          isRadio: true,
+          charRig,
+          startX: CURB_X + 0.9,
+          startZ: 0.9,
+          doorOpenPlayed: true,
+          doorClosePlayed: true,
+          seatImpulseApplied: false,
+          holdForDebug: true,
+        };
+        this.updateBoardingAnim(0);
+        this.camSystem.updateMainCamera(
+          0.016,
+          'playing',
+          this.save.settings.cameraMode,
+          this.vehicle,
+          this.glanceInput,
+          this.cockpitRig,
+          this.exteriorRig.root,
+          { phase: 'pickup', progress: this.boardingAnim.progress },
+        );
+        this.emitHud();
+      },
+      triggerDropoffAnimNow: (progress = 0.48) => {
+        this.clearBoardingAnim();
+        if (!this.activeFare) {
+          const offer = createOffer('street', this.currentDistrictSpec.id, this.save.settings.shift, getEffectiveTaxiStats(this.save));
+          this.startFare(offer, false);
+        }
+        const fare = this.activeFare!;
+        const charRig = this.meshes.createVoxelCharacter(fare.palette, false);
+        this.scene.add(charRig.root);
+        this.vehicle.lateralX = 3.2;
+        this.vehicle.speedMs = 0;
+        this.vehicle.speedKmh = 0;
+        this.boardingAnim = {
+          phase: 'dropoff',
+          progress: Math.max(0.05, Math.min(0.95, progress)),
+          duration: 1.45,
+          passengerName: fare.passengerName,
+          charRig,
+          startX: this.vehicle.lateralX + 0.55,
+          startZ: 0.45,
+          doorOpenPlayed: true,
+          doorClosePlayed: true,
+          seatImpulseApplied: false,
+          holdForDebug: true,
+        };
+        this.updateBoardingAnim(0);
         this.emitHud();
       },
       triggerToastNow: (text, subtext) => {
@@ -394,7 +492,7 @@ export class GameEngine {
     this.world.setShift(shift);
     if (shift === 'day') {
       this.scene.background = new THREE.Color('#7DD3FC');
-      this.scene.fog = new THREE.Fog('#BAE6FD', 95, 240);
+      this.scene.fog = new THREE.Fog('#BAE6FD', 120, 300);
       this.hemiLight.color.set('#E0F2FE');
       this.hemiLight.groundColor.set('#64748B');
       this.hemiLight.intensity = 1.05;
@@ -403,7 +501,7 @@ export class GameEngine {
       this.dirLight.position.set(22, 36, 18);
     } else if (shift === 'sunset') {
       this.scene.background = new THREE.Color('#FB923C');
-      this.scene.fog = new THREE.Fog('#FDBA74', 90, 230);
+      this.scene.fog = new THREE.Fog('#FDBA74', 110, 280);
       this.hemiLight.color.set('#FED7AA');
       this.hemiLight.groundColor.set('#475569');
       this.hemiLight.intensity = 0.85;
@@ -412,7 +510,7 @@ export class GameEngine {
       this.dirLight.position.set(-28, 16, 14);
     } else {
       this.scene.background = new THREE.Color('#0B1120');
-      this.scene.fog = new THREE.Fog('#172554', 78, 220);
+      this.scene.fog = new THREE.Fog('#172554', 95, 250);
       this.hemiLight.color.set('#60A5FA');
       this.hemiLight.groundColor.set('#1E293B');
       this.hemiLight.intensity = 0.72;
@@ -522,6 +620,9 @@ export class GameEngine {
     if ((screen === 'garage' || screen === 'missions' || screen === 'settings') && this.screen !== screen) {
       this.prevScreenBeforeModal = this.screen === 'paused' ? 'paused' : 'menu';
     }
+    if (screen === 'menu') {
+      this.clearBoardingAnim();
+    }
     this.screen = screen;
     this.syncRigVisibility();
     if (screen !== 'playing') {
@@ -550,10 +651,12 @@ export class GameEngine {
     this.makasCombo = 0;
     this.makasTimer = 0;
     this.outOfFuelPrompt = false;
+    this.clearBoardingAnim();
     this.clearStreetPassenger();
     this.clearDropoffBeacon();
     this.setBackseatPassenger(null);
     this.setRoofStatus('BOŞ');
+    this.exteriorRig.rearRightDoorPivot.rotation.y = 0;
     this.world.update(0);
     this.traffic.reset(0);
     this.streetSpawnCooldown = 2.0;
@@ -698,10 +801,19 @@ export class GameEngine {
   }
 
   public acceptDispatch(useBargain = false): void {
-    if (!this.pendingDispatch || this.activeFare) return;
+    if (!this.pendingDispatch || this.activeFare || this.boardingAnim) return;
     const offer = this.pendingDispatch;
     this.pendingDispatch = null;
-    this.startFare(offer, useBargain);
+    this.spawnStreetPassenger(65, offer, true, useBargain);
+    this.audio.playTaksimetreBeep();
+    this.vibrate(25);
+    this.showNotification(
+      'Çağrı Kabul Edildi!',
+      `${offer.passengerName} 65m ileride bekliyor`,
+      'bonus',
+      2.6,
+    );
+    this.emitHud();
   }
 
   public rejectDispatch(): void {
@@ -726,6 +838,7 @@ export class GameEngine {
   }
 
   public triggerContextAction(): void {
+    if (this.boardingAnim) return;
     const ctx = this.getContextualAction();
     if (ctx.type === 'pickup' && this.streetPassenger && !this.activeFare) {
       if (this.vehicle.speedKmh > 28) {
@@ -733,16 +846,14 @@ export class GameEngine {
         this.emitHud();
         return;
       }
-      const offer = this.streetPassenger.offer;
-      this.clearStreetPassenger();
-      this.startFare(offer, false);
+      this.beginPickupAnimation();
     } else if (ctx.type === 'dropoff' && this.activeFare) {
       if (this.vehicle.speedKmh > 28) {
         this.showNotification('Önce Yavaşla!', 'Yolcuyu indirmek için frene bas (< 28 km/h)', 'warn', 1.8);
         this.emitHud();
         return;
       }
-      this.finishFare();
+      this.beginDropoffAnimation();
     } else if (ctx.type === 'refuel') {
       this.refuelFuelStep();
     }
@@ -777,6 +888,7 @@ export class GameEngine {
     const cost = Math.min(this.save.cash, 45);
     if (cost <= 0) {
       this.showNotification('Yetersiz Kasa', 'Yakıt için para yok!', 'warn', 2.0);
+      this.emitHud();
       return;
     }
     this.save.cash -= cost;
@@ -787,8 +899,84 @@ export class GameEngine {
     this.emitHud();
   }
 
+  private clearBoardingAnim(): void {
+    if (!this.boardingAnim) return;
+    this.scene.remove(this.boardingAnim.charRig.root);
+    this.boardingAnim = null;
+    if (this.exteriorRig) {
+      this.exteriorRig.rearRightDoorPivot.rotation.y = 0;
+    }
+  }
+
+  private beginPickupAnimation(): void {
+    if (!this.streetPassenger || this.activeFare || this.boardingAnim) return;
+    const sp = this.streetPassenger;
+    this.pendingDispatch = null;
+    this.inputThrottle = 0;
+    this.inputBrake = 0;
+    this.inputSteer = 0;
+
+    // Detach beacon and keep walking character rig in scene for the boarding sequence
+    this.scene.remove(sp.beacon);
+    this.streetPassenger = null;
+
+    const pCurve = roadCurveX(this.vehicle.worldZ);
+    const startX = roadCurveX(sp.worldZ) - pCurve + CURB_X + 1.0;
+    const startZ = Math.max(-4.2, Math.min(4.2, sp.worldZ - this.vehicle.worldZ));
+    sp.charRig.rightArmPivot.rotation.z = 0;
+    sp.charRig.leftArmPivot.rotation.z = 0;
+
+    this.boardingAnim = {
+      phase: 'pickup',
+      progress: 0,
+      duration: 1.65,
+      offer: sp.offer,
+      useBargain: sp.useBargain,
+      passengerName: sp.offer.passengerName,
+      isRadio: sp.isRadioPickup,
+      charRig: sp.charRig,
+      startX,
+      startZ,
+      doorOpenPlayed: false,
+      doorClosePlayed: false,
+      seatImpulseApplied: false,
+      holdForDebug: false,
+    };
+    this.emitHud();
+  }
+
+  private beginDropoffAnimation(): void {
+    if (!this.activeFare || this.boardingAnim) return;
+    this.pendingDispatch = null;
+    this.activeDialogue = null;
+    this.inputThrottle = 0;
+    this.inputBrake = 0;
+    this.inputSteer = 0;
+
+    const fare = this.activeFare;
+    const charRig = this.meshes.createVoxelCharacter(fare.palette, false);
+    charRig.root.position.set(this.vehicle.lateralX + 0.55, 0.2, 0.45);
+    this.scene.add(charRig.root);
+
+    this.boardingAnim = {
+      phase: 'dropoff',
+      progress: 0,
+      duration: 1.45,
+      passengerName: fare.passengerName,
+      charRig,
+      startX: this.vehicle.lateralX + 0.55,
+      startZ: 0.45,
+      doorOpenPlayed: false,
+      doorClosePlayed: false,
+      seatImpulseApplied: false,
+      holdForDebug: false,
+    };
+    this.emitHud();
+  }
+
   private startFare(offer: DispatchOffer, useBargain: boolean): void {
     const taxi = getEffectiveTaxiStats(this.save);
+    this.pendingDispatch = null;
     this.overshotDropoff = false;
     this.activeFare = createActiveFare({
       offer,
@@ -800,6 +988,9 @@ export class GameEngine {
     this.usedDialogueIds.clear();
     this.setRoofStatus('DOLU');
     this.setBackseatPassenger(this.activeFare);
+    if (this.rearPassengerRig) {
+      this.rearPassengerRig.root.position.set(0.26, 0, 0);
+    }
     this.spawnDropoffBeacon();
     this.audio.playTaksimetreBeep();
     this.vibrate(25);
@@ -815,6 +1006,7 @@ export class GameEngine {
 
   private finishFare(): void {
     if (!this.activeFare) return;
+    this.pendingDispatch = null;
     const receipt = computeRideReceipt(this.activeFare);
     this.receipt = receipt;
     this.activeFare = null;
@@ -840,12 +1032,19 @@ export class GameEngine {
     this.emitHud();
   }
 
-  private spawnStreetPassenger(aheadMeters = 90): void {
+  private spawnStreetPassenger(
+    aheadMeters = 90,
+    presetOffer?: DispatchOffer,
+    isRadioPickup = false,
+    useBargain = false,
+  ): void {
     this.clearStreetPassenger();
-    const offer = createOffer('street', this.currentDistrictSpec.id, this.save.settings.shift, getEffectiveTaxiStats(this.save));
+    const offer =
+      presetOffer ??
+      createOffer('street', this.currentDistrictSpec.id, this.save.settings.shift, getEffectiveTaxiStats(this.save));
     const worldZ = this.vehicle.worldZ - aheadMeters;
     const charRig = this.meshes.createVoxelCharacter(offer.colorPalette, false);
-    const beacon = this.meshes.createPickupBeacon(false);
+    const beacon = this.meshes.createPickupBeacon(isRadioPickup ? 'radio' : 'street');
     this.scene.add(charRig.root, beacon);
     this.streetPassenger = {
       offer,
@@ -853,6 +1052,10 @@ export class GameEngine {
       charRig,
       beacon,
       wavePhase: Math.random() * Math.PI * 2,
+      isRadioPickup,
+      useBargain,
+      overshot: false,
+      overshotWarned: false,
     };
   }
 
@@ -864,7 +1067,7 @@ export class GameEngine {
 
   private spawnDropoffBeacon(): void {
     this.clearDropoffBeacon();
-    this.dropoffBeacon = this.meshes.createPickupBeacon(true);
+    this.dropoffBeacon = this.meshes.createPickupBeacon('dropoff');
     this.scene.add(this.dropoffBeacon);
   }
 
@@ -875,7 +1078,15 @@ export class GameEngine {
   }
 
   private spawnRadioDispatch(): void {
-    if (this.activeFare || this.pendingDispatch || this.screen !== 'playing') return;
+    if (
+      this.activeFare ||
+      this.pendingDispatch ||
+      this.boardingAnim ||
+      this.streetPassenger?.isRadioPickup ||
+      this.screen !== 'playing'
+    ) {
+      return;
+    }
     this.pendingDispatch = createOffer(
       'radio',
       this.currentDistrictSpec.id,
@@ -896,6 +1107,7 @@ export class GameEngine {
   }
 
   private getContextualAction(): ContextualAction {
+    if (this.boardingAnim) return { type: 'none', label: '' };
     if (this.activeFare && (this.activeFare.remainingMeters <= 38 || this.overshotDropoff)) {
       return {
         type: 'dropoff',
@@ -905,11 +1117,11 @@ export class GameEngine {
     }
     if (!this.activeFare && this.streetPassenger) {
       const dist = Math.abs(this.vehicle.worldZ - this.streetPassenger.worldZ);
-      if (dist <= 22) {
+      if (dist <= 22 || this.streetPassenger.overshot) {
         return {
           type: 'pickup',
           label: this.vehicle.speedKmh <= 28 ? 'YOLCUYU AL' : 'YAVAŞLA & AL',
-          hint: `${this.streetPassenger.offer.destination}`,
+          hint: this.streetPassenger.overshot ? 'Hemen dur!' : `${this.streetPassenger.offer.destination}`,
         };
       }
     }
@@ -964,18 +1176,41 @@ export class GameEngine {
 
     if (this.screen === 'playing') {
       const taxi = getEffectiveTaxiStats(this.save);
-      const events = stepVehiclePhysics(
-        this.vehicle,
-        {
-          throttle: this.inputThrottle,
-          brake: this.inputBrake,
-          steer: this.inputSteer,
-          gearMode: this.gearMode,
-          laneAssist: this.save.settings.laneAssist,
-        },
-        taxi,
-        dt,
-      );
+      let events = {
+        hardBrake: false,
+        curbBump: false,
+        gearShifted: false,
+        gearShift: null as { from: string; to: string; direction: 'up' | 'down' | 'mode' } | null,
+      };
+
+      if (this.boardingAnim) {
+        // Smoothly hold taxi stationary during passenger boarding/dropoff animation
+        this.vehicle.speedMs *= Math.max(0, 1 - dt * 10);
+        if (Math.abs(this.vehicle.speedMs) < 0.05) this.vehicle.speedMs = 0;
+        this.vehicle.speedKmh = Math.round(Math.abs(this.vehicle.speedMs) * 3.6);
+        if (this.vehicle.speedKmh < 1) {
+          this.vehicle.gearIndex = 0;
+          this.vehicle.displayGear = this.gearMode === 'R' ? 'R' : 'N';
+        }
+        this.vehicle.isBraking = true;
+        this.vehicle.rpmSmoothed += (850 - this.vehicle.rpmSmoothed) * Math.min(1, dt * 8);
+        this.vehicle.rpm = Math.round(this.vehicle.rpmSmoothed);
+        this.vehicle.roll *= Math.max(0, 1 - dt * 5);
+        this.vehicle.pitch *= Math.max(0, 1 - dt * 5);
+      } else {
+        events = stepVehiclePhysics(
+          this.vehicle,
+          {
+            throttle: this.inputThrottle,
+            brake: this.inputBrake,
+            steer: this.inputSteer,
+            gearMode: this.gearMode,
+            laneAssist: this.save.settings.laneAssist,
+          },
+          taxi,
+          dt,
+        );
+      }
 
       if (events.gearShift) {
         this.triggerGearShiftAnim(events.gearShift.from, events.gearShift.to, events.gearShift.direction);
@@ -993,165 +1228,182 @@ export class GameEngine {
         this.showNotification(worldInfo.district.name, `Hız Limiti: ${worldInfo.district.speedLimit} km/h`, 'info', 2.2);
       }
 
-      // Check radar camera speed limit
-      if (worldInfo.crossedRadar) {
-        const limit = worldInfo.crossedRadar.radarLimit;
-        if (this.vehicle.speedKmh > limit + 5) {
-          this.radarFlashAlpha = 0.85;
-          this.audio.playRadarFlash();
-          this.vibrate(55);
-          const fine = 65;
-          if (this.activeFare) {
-            applyDrivingEventToFare(this.activeFare, 'radar_fine', taxi.comfort, fine);
-            this.showSubtitle(this.activeFare.passengerName, this.randomLine(PASSENGER_REACTION_LINES.radarFine), '#FCA5A5');
-          } else {
-            this.save.cash = Math.max(0, this.save.cash - fine);
-            persistSave(this.save);
+      if (!this.boardingAnim) {
+        // Check radar camera speed limit
+        if (worldInfo.crossedRadar) {
+          const limit = worldInfo.crossedRadar.radarLimit;
+          if (this.vehicle.speedKmh > limit + 5) {
+            this.radarFlashAlpha = 0.85;
+            this.audio.playRadarFlash();
+            this.vibrate(55);
+            const fine = 65;
+            if (this.activeFare) {
+              applyDrivingEventToFare(this.activeFare, 'radar_fine', taxi.comfort, fine);
+              this.showSubtitle(this.activeFare.passengerName, this.randomLine(PASSENGER_REACTION_LINES.radarFine), '#FCA5A5');
+            } else {
+              this.save.cash = Math.max(0, this.save.cash - fine);
+              persistSave(this.save);
+            }
+            this.showNotification(`RADAR CEZASI -${fine} ₺`, `${this.vehicle.speedKmh} km/h (Limit ${limit})`, 'penalty', 2.8);
           }
-          this.showNotification(`RADAR CEZASI -${fine} ₺`, `${this.vehicle.speedKmh} km/h (Limit ${limit})`, 'penalty', 2.8);
         }
-      }
 
-      // Update traffic & check collisions / near misses
-      const trafficRes = this.traffic.update(
-        dt,
-        this.vehicle.worldZ,
-        this.vehicle.lateralX,
-        this.vehicle.speedMs,
-      );
-      if (trafficRes.collided) {
-        this.vehicle.speedMs *= 0.48;
-        this.vehicle.lateralX = Math.max(-5.2, Math.min(5.2, this.vehicle.lateralX + trafficRes.collisionPushX));
-        this.vehicle.worldZ += trafficRes.collisionPushZ;
-        this.audio.playCrash();
-        this.camSystem.addShake(0.22);
-        this.vibrate(70);
-        if (this.activeFare) {
-          applyDrivingEventToFare(this.activeFare, 'collision', taxi.comfort);
-          this.showSubtitle(this.activeFare.passengerName, this.randomLine(PASSENGER_REACTION_LINES.collision), '#F87171');
+        // Update traffic & check collisions / near misses
+        const trafficRes = this.traffic.update(
+          dt,
+          this.vehicle.worldZ,
+          this.vehicle.lateralX,
+          this.vehicle.speedMs,
+        );
+        if (trafficRes.collided) {
+          this.vehicle.speedMs *= 0.48;
+          this.vehicle.lateralX = Math.max(-5.2, Math.min(5.2, this.vehicle.lateralX + trafficRes.collisionPushX));
+          this.vehicle.worldZ += trafficRes.collisionPushZ;
+          this.audio.playCrash();
+          this.camSystem.addShake(0.22);
+          this.vibrate(70);
+          if (this.activeFare) {
+            applyDrivingEventToFare(this.activeFare, 'collision', taxi.comfort);
+            this.showSubtitle(this.activeFare.passengerName, this.randomLine(PASSENGER_REACTION_LINES.collision), '#F87171');
+          }
+          this.showNotification('Çarpışma!', 'Yolcu memnuniyeti düştü', 'penalty', 1.8);
         }
-        this.showNotification('Çarpışma!', 'Yolcu memnuniyeti düştü', 'penalty', 1.8);
-      }
 
-      if (trafficRes.nearMissCount > 0) {
-        this.makasCombo += trafficRes.nearMissCount;
-        this.makasTimer = 4.2;
-        if (this.makasCombo > this.save.bestMakasCombo) {
-          this.save.bestMakasCombo = this.makasCombo;
+        if (trafficRes.nearMissCount > 0) {
+          this.makasCombo += trafficRes.nearMissCount;
+          this.makasTimer = 4.2;
+          if (this.makasCombo > this.save.bestMakasCombo) {
+            this.save.bestMakasCombo = this.makasCombo;
+          }
+          const bonus = 15 + this.makasCombo * 6;
+          this.audio.playNearMiss();
+          this.vibrate(22);
+          applyMissionNearMiss(this.save.missions, trafficRes.nearMissCount);
+          if (this.activeFare) {
+            applyDrivingEventToFare(this.activeFare, 'makas', taxi.comfort, bonus);
+            if (this.activeFare.archetype === 'rush') {
+              this.showSubtitle(this.activeFare.passengerName, this.randomLine(PASSENGER_REACTION_LINES.makasRush), '#34D399');
+            } else if (this.activeFare.archetype === 'fragile') {
+              this.showSubtitle(this.activeFare.passengerName, this.randomLine(PASSENGER_REACTION_LINES.makasScared), '#FCA5A5');
+            }
+          } else {
+            this.save.cash += bonus;
+          }
+          this.showNotification(`MAKAS x${this.makasCombo}!`, `+${bonus} ₺ Kombo`, 'bonus', 1.8);
         }
-        const bonus = 15 + this.makasCombo * 6;
-        this.audio.playNearMiss();
-        this.vibrate(22);
-        applyMissionNearMiss(this.save.missions, trafficRes.nearMissCount);
+
+        if (this.makasTimer > 0) {
+          this.makasTimer -= dt;
+          if (this.makasTimer <= 0) this.makasCombo = 0;
+        }
+
+        // Mood penalties for hard brake & curb bump
+        if (this.hardBrakeCooldown > 0) this.hardBrakeCooldown -= dt;
+        if (events.hardBrake && this.hardBrakeCooldown <= 0) {
+          this.hardBrakeCooldown = 1.6;
+          this.camSystem.addShake(0.08);
+          if (this.activeFare) {
+            applyDrivingEventToFare(this.activeFare, 'hard_brake', taxi.comfort);
+            this.showSubtitle(this.activeFare.passengerName, this.randomLine(PASSENGER_REACTION_LINES.hardBrake), '#FDBA74');
+          }
+        }
+        if (this.curbCooldown > 0) this.curbCooldown -= dt;
+        if (events.curbBump && this.curbCooldown <= 0) {
+          this.curbCooldown = 1.2;
+          this.camSystem.addShake(0.09);
+          this.vibrate(28);
+          if (this.activeFare) applyDrivingEventToFare(this.activeFare, 'curb_bump', taxi.comfort);
+        }
+
+        // Out-of-fuel handling
+        this.outOfFuelPrompt = this.vehicle.fuelLiters <= 0.01 && this.vehicle.speedKmh < 2;
+
+        // Update active fare & Taksimetre
         if (this.activeFare) {
-          applyDrivingEventToFare(this.activeFare, 'makas', taxi.comfort, bonus);
-          if (this.activeFare.archetype === 'rush') {
-            this.showSubtitle(this.activeFare.passengerName, this.randomLine(PASSENGER_REACTION_LINES.makasRush), '#34D399');
-          } else if (this.activeFare.archetype === 'fragile') {
-            this.showSubtitle(this.activeFare.passengerName, this.randomLine(PASSENGER_REACTION_LINES.makasScared), '#FCA5A5');
+          updateActiveFare(this.activeFare, dt, this.vehicle.speedMs, this.vehicle.worldZ);
+          if (!this.activeDialogue && shouldTriggerDialogue(this.activeFare)) {
+            this.activeDialogue = createDialoguePrompt(this.activeFare, this.usedDialogueIds);
+            this.audio.playRadioRing();
+            this.emitHud();
+          }
+          // Overshoot recovery: warn once and let player drop off safely as soon as they stop
+          if (this.activeFare.signedRemainingMeters < -38) {
+            this.overshotDropoff = true;
+            if (!this.activeFare.overshotWarned) {
+              this.activeFare.overshotWarned = true;
+              this.activeFare.mood = clampMood(this.activeFare.mood - 6);
+              this.showSubtitle(this.activeFare.passengerName, 'İneceğimiz yeri geçtik usta! Hemen dur!', '#FCA5A5');
+              this.showNotification('Hedefi Geçtin!', 'Hemen durup yolcuyu indir', 'warn', 2.8);
+            }
+          }
+          // Auto-trigger dropoff animation when stopping at destination (or after overshoot)
+          if (
+            (this.activeFare.remainingMeters <= 18 && this.vehicle.speedKmh <= 8) ||
+            (this.overshotDropoff && this.vehicle.speedKmh <= 12)
+          ) {
+            this.beginDropoffAnimation();
           }
         } else {
-          this.save.cash += bonus;
-        }
-        this.showNotification(`MAKAS x${this.makasCombo}!`, `+${bonus} ₺ Kombo`, 'bonus', 1.8);
-      }
+          // Spawn street waving passenger & radio dispatch offers
+          if (!this.streetPassenger) {
+            this.streetSpawnCooldown -= dt;
+            if (this.streetSpawnCooldown <= 0) {
+              this.spawnStreetPassenger(95 + Math.random() * 55);
+              this.streetSpawnCooldown = 10;
+            }
+          } else {
+            const sp = this.streetPassenger;
+            const distToPassenger = Math.abs(this.vehicle.worldZ - sp.worldZ);
+            if (
+              (distToPassenger <= 16 && this.vehicle.speedKmh <= 12) ||
+              (sp.isRadioPickup && sp.overshot && this.vehicle.speedKmh <= 14)
+            ) {
+              this.beginPickupAnimation();
+            } else if (this.vehicle.worldZ < sp.worldZ - 24) {
+              if (sp.isRadioPickup) {
+                sp.overshot = true;
+                if (!sp.overshotWarned) {
+                  sp.overshotWarned = true;
+                  this.showSubtitle(sp.offer.passengerName, 'Usta beni geçtin! Hemen dur, koşayım!', '#38BDF8');
+                  this.showNotification('Çağrı yolcusunu geçtin!', 'Hemen dur', 'warn', 2.6);
+                  this.emitHud();
+                }
+              } else if (this.vehicle.worldZ < sp.worldZ - 26) {
+                this.clearStreetPassenger();
+                this.streetSpawnCooldown = 5;
+              }
+            }
+          }
 
-      if (this.makasTimer > 0) {
-        this.makasTimer -= dt;
-        if (this.makasTimer <= 0) this.makasCombo = 0;
-      }
-
-      // Mood penalties for hard brake & curb bump
-      if (this.hardBrakeCooldown > 0) this.hardBrakeCooldown -= dt;
-      if (events.hardBrake && this.hardBrakeCooldown <= 0) {
-        this.hardBrakeCooldown = 1.6;
-        this.camSystem.addShake(0.08);
-        if (this.activeFare) {
-          applyDrivingEventToFare(this.activeFare, 'hard_brake', taxi.comfort);
-          this.showSubtitle(this.activeFare.passengerName, this.randomLine(PASSENGER_REACTION_LINES.hardBrake), '#FDBA74');
-        }
-      }
-      if (this.curbCooldown > 0) this.curbCooldown -= dt;
-      if (events.curbBump && this.curbCooldown <= 0) {
-        this.curbCooldown = 1.2;
-        this.camSystem.addShake(0.09);
-        this.vibrate(28);
-        if (this.activeFare) applyDrivingEventToFare(this.activeFare, 'curb_bump', taxi.comfort);
-      }
-
-      // Out-of-fuel handling
-      this.outOfFuelPrompt = this.vehicle.fuelLiters <= 0.01 && this.vehicle.speedKmh < 2;
-
-      // Update active fare & Taksimetre
-      if (this.activeFare) {
-        updateActiveFare(this.activeFare, dt, this.vehicle.speedMs, this.vehicle.worldZ);
-        if (!this.activeDialogue && shouldTriggerDialogue(this.activeFare)) {
-          this.activeDialogue = createDialoguePrompt(this.activeFare, this.usedDialogueIds);
-          this.audio.playRadioRing();
-          this.emitHud();
-        }
-        // Overshoot recovery: warn once and let player drop off safely as soon as they stop
-        if (this.activeFare.signedRemainingMeters < -38) {
-          this.overshotDropoff = true;
-          if (!this.activeFare.overshotWarned) {
-            this.activeFare.overshotWarned = true;
-            this.activeFare.mood = clampMood(this.activeFare.mood - 6);
-            this.showSubtitle(this.activeFare.passengerName, 'İneceğimiz yeri geçtik usta! Hemen dur!', '#FCA5A5');
-            this.showNotification('Hedefi Geçtin!', 'Hemen durup yolcuyu indir', 'warn', 2.8);
+          if (!this.pendingDispatch && !this.activeFare && !this.streetPassenger?.isRadioPickup) {
+            this.dispatchCooldown -= dt;
+            if (this.dispatchCooldown <= 0) {
+              this.spawnRadioDispatch();
+              this.dispatchCooldown = 16 + Math.random() * 8;
+            }
           }
         }
-        // Auto-complete dropoff when stopping at destination (or after overshoot)
-        if (
-          (this.activeFare.remainingMeters <= 18 && this.vehicle.speedKmh <= 8) ||
-          (this.overshotDropoff && this.vehicle.speedKmh <= 12)
-        ) {
-          this.finishFare();
+
+        // Update pending dispatch countdown
+        if (this.pendingDispatch) {
+          this.pendingDispatch.remainingSec = Math.max(0, this.pendingDispatch.remainingSec - dt);
+          if (this.pendingDispatch.remainingSec <= 0) {
+            this.pendingDispatch = null;
+            this.dispatchCooldown = 14;
+            this.emitHud();
+          }
+        }
+
+        // Update dialogue timeout
+        if (this.activeDialogue) {
+          this.activeDialogue.remaining = Math.max(0, this.activeDialogue.remaining - dt);
+          if (this.activeDialogue.remaining <= 0) {
+            this.activeDialogue = null;
+            this.emitHud();
+          }
         }
       } else {
-        // Spawn street waving passenger & radio dispatch offers
-        if (!this.streetPassenger) {
-          this.streetSpawnCooldown -= dt;
-          if (this.streetSpawnCooldown <= 0) {
-            this.spawnStreetPassenger(95 + Math.random() * 55);
-            this.streetSpawnCooldown = 10;
-          }
-        } else {
-          const distToPassenger = Math.abs(this.vehicle.worldZ - this.streetPassenger.worldZ);
-          if (distToPassenger <= 16 && this.vehicle.speedKmh <= 12) {
-            // Effortless auto-pickup when stopping beside street passenger
-            const offer = this.streetPassenger.offer;
-            this.clearStreetPassenger();
-            this.startFare(offer, false);
-          } else if (this.vehicle.worldZ < this.streetPassenger.worldZ - 26) {
-            this.clearStreetPassenger();
-            this.streetSpawnCooldown = 5;
-          }
-        }
-
-        if (!this.pendingDispatch && !this.activeFare) {
-          this.dispatchCooldown -= dt;
-          if (this.dispatchCooldown <= 0) {
-            this.spawnRadioDispatch();
-            this.dispatchCooldown = 16 + Math.random() * 8;
-          }
-        }
-      }
-
-      // Update pending dispatch countdown
-      if (this.pendingDispatch) {
-        this.pendingDispatch.remainingSec -= dt;
-        if (this.pendingDispatch.remainingSec <= 0) {
-          this.pendingDispatch = null;
-          this.dispatchCooldown = 14;
-        }
-      }
-
-      // Update dialogue timeout
-      if (this.activeDialogue) {
-        this.activeDialogue.remaining -= dt;
-        if (this.activeDialogue.remaining <= 0) {
-          this.activeDialogue = null;
-        }
+        this.updateBoardingAnim(dt);
       }
 
       // Position street passenger & dropoff beacon relative to player Z
@@ -1165,6 +1417,9 @@ export class GameEngine {
         sp.charRig.root.rotation.y = -Math.PI / 2 + Math.atan(roadCurveSlope(sp.worldZ));
         sp.charRig.rightArmPivot.rotation.z = 2.4 + Math.sin(sp.wavePhase) * 0.45;
         sp.beacon.position.set(cx + 3.6, 0, relZ);
+        if (sp.isRadioPickup) {
+          sp.beacon.rotation.y += dt * 1.6;
+        }
       }
 
       if (this.dropoffBeacon && this.activeFare) {
@@ -1201,7 +1456,7 @@ export class GameEngine {
       this.updateHeadlights();
       this.audio.updateEngine(
         this.vehicle.rpm,
-        this.inputThrottle,
+        this.boardingAnim ? 0 : this.inputThrottle,
         true,
         taxi.hasTurbo,
         this.isInTunnel,
@@ -1236,12 +1491,172 @@ export class GameEngine {
       this.glanceInput,
       this.cockpitRig,
       this.exteriorRig.root,
+      this.boardingAnim ? { phase: this.boardingAnim.phase, progress: this.boardingAnim.progress } : null,
     );
 
     this.hudEmitAccum += dt;
     if (this.hudEmitAccum >= 0.065) {
       this.hudEmitAccum = 0;
       this.emitHud();
+    }
+  }
+
+  private updateBoardingAnim(dt: number): void {
+    const anim = this.boardingAnim;
+    if (!anim) return;
+
+    if (!anim.holdForDebug) {
+      anim.progress = Math.min(1, anim.progress + dt / anim.duration);
+    }
+    const p = anim.progress;
+    const smooth = (t: number) => {
+      const c = Math.max(0, Math.min(1, t));
+      return c * c * (3 - 2 * c);
+    };
+
+    if (anim.phase === 'pickup') {
+      // Door swings open -> holds -> closes smoothly
+      let doorAngle = 0;
+      if (p < 0.22) doorAngle = smooth(p / 0.22) * 1.05;
+      else if (p <= 0.82) doorAngle = 1.05;
+      else doorAngle = (1 - smooth((p - 0.82) / 0.18)) * 1.05;
+      this.exteriorRig.rearRightDoorPivot.rotation.y = doorAngle;
+
+      if (!anim.doorOpenPlayed && p >= 0.04) {
+        anim.doorOpenPlayed = true;
+        this.audio.playDoorOpen();
+        this.vibrate(14);
+      }
+      if (!anim.doorClosePlayed && p >= 0.85) {
+        anim.doorClosePlayed = true;
+        this.audio.playDoorClose();
+        this.vibrate(24);
+      }
+
+      const doorTargetX = this.vehicle.lateralX + 1.25;
+      const doorTargetZ = 0.45;
+      if (p < 0.14) {
+        anim.charRig.root.position.set(anim.startX, 0.2, anim.startZ);
+        anim.charRig.root.rotation.y = Math.atan2(anim.startX - doorTargetX, anim.startZ - doorTargetZ);
+        anim.charRig.leftLegPivot.rotation.x = 0;
+        anim.charRig.rightLegPivot.rotation.x = 0;
+      } else if (p < 0.72) {
+        const wt = (p - 0.14) / 0.58;
+        const ew = smooth(wt);
+        const x = anim.startX + (doorTargetX - anim.startX) * ew;
+        const z = anim.startZ + (doorTargetZ - anim.startZ) * ew;
+        const stride = wt * Math.PI * 6;
+        const bob = Math.abs(Math.sin(stride)) * 0.08;
+        anim.charRig.root.position.set(x, 0.16 + bob, z);
+        anim.charRig.root.scale.set(1, 1, 1);
+        anim.charRig.root.rotation.y = Math.atan2(anim.startX - doorTargetX, anim.startZ - doorTargetZ);
+        anim.charRig.leftLegPivot.rotation.x = Math.sin(stride) * 0.72;
+        anim.charRig.rightLegPivot.rotation.x = -Math.sin(stride) * 0.72;
+        anim.charRig.leftArmPivot.rotation.x = -Math.sin(stride) * 0.55;
+        anim.charRig.rightArmPivot.rotation.x = Math.sin(stride) * 0.55;
+      } else {
+        const et = smooth((p - 0.72) / 0.14);
+        const x = doorTargetX + (this.vehicle.lateralX + 0.35 - doorTargetX) * et;
+        anim.charRig.root.position.set(x, 0.18 + et * 0.2, doorTargetZ);
+        const s = 1 - et * 0.25;
+        anim.charRig.root.scale.set(s, s, s);
+        anim.charRig.root.rotation.y = Math.PI / 2;
+        anim.charRig.leftLegPivot.rotation.x = 0;
+        anim.charRig.rightLegPivot.rotation.x = 0;
+        anim.charRig.leftArmPivot.rotation.x = 0;
+        anim.charRig.rightArmPivot.rotation.x = 0;
+
+        // Live backseat entry visible inside rear-view mirror
+        if (!this.rearPassengerRig && anim.offer) {
+          this.rearPassengerRig = this.meshes.createVoxelCharacter(anim.offer.colorPalette, true);
+          this.rearPassengerRig.root.rotation.y = 0;
+          this.cockpitRig.rearPassengerSlot.add(this.rearPassengerRig.root);
+        }
+        if (this.rearPassengerRig) {
+          this.rearPassengerRig.root.position.set(1.05 + (0.26 - 1.05) * et, 0, 0);
+        }
+        if (!anim.seatImpulseApplied && p >= 0.78) {
+          anim.seatImpulseApplied = true;
+          this.vehicle.roll += 0.032;
+        }
+      }
+
+      if (!anim.holdForDebug && p >= 1) {
+        const offer = anim.offer;
+        const useBargain = anim.useBargain ?? false;
+        this.clearBoardingAnim();
+        if (offer) {
+          this.startFare(offer, useBargain);
+        }
+      }
+    } else {
+      // Dropoff animation
+      let doorAngle = 0;
+      if (p < 0.22) doorAngle = smooth(p / 0.22) * 1.05;
+      else if (p <= 0.78) doorAngle = 1.05;
+      else doorAngle = (1 - smooth((p - 0.78) / 0.22)) * 1.05;
+      this.exteriorRig.rearRightDoorPivot.rotation.y = doorAngle;
+
+      if (!anim.doorOpenPlayed && p >= 0.04) {
+        anim.doorOpenPlayed = true;
+        this.audio.playDoorOpen();
+        this.vibrate(14);
+      }
+      if (!anim.doorClosePlayed && p >= 0.80) {
+        anim.doorClosePlayed = true;
+        this.audio.playDoorClose();
+        this.vibrate(22);
+      }
+
+      const emergeX = this.vehicle.lateralX + 1.35;
+      const curbTargetX = CURB_X + 1.15;
+      const curbTargetZ = 0.55;
+
+      if (p < 0.18) {
+        anim.charRig.root.visible = false;
+      } else if (p < 0.34) {
+        anim.charRig.root.visible = true;
+        const xt = smooth((p - 0.18) / 0.16);
+        const x = this.vehicle.lateralX + 0.55 + (emergeX - (this.vehicle.lateralX + 0.55)) * xt;
+        anim.charRig.root.position.set(x, 0.2 - xt * 0.06, 0.45);
+        anim.charRig.root.rotation.y = -Math.PI / 2;
+        if (this.rearPassengerRig) {
+          this.rearPassengerRig.root.position.set(0.26 + (1.15 - 0.26) * xt, 0, 0);
+        }
+        if (!anim.seatImpulseApplied && p >= 0.22) {
+          anim.seatImpulseApplied = true;
+          this.vehicle.roll -= 0.025;
+        }
+      } else if (p < 0.78) {
+        anim.charRig.root.visible = true;
+        if (this.rearPassengerRig) this.rearPassengerRig.root.visible = false;
+        const wt = (p - 0.34) / 0.44;
+        const ew = smooth(wt);
+        const x = emergeX + (curbTargetX - emergeX) * ew;
+        const z = 0.45 + (curbTargetZ - 0.45) * ew;
+        const stride = wt * Math.PI * 6;
+        anim.charRig.root.position.set(x, 0.14 + Math.abs(Math.sin(stride)) * 0.08, z);
+        anim.charRig.root.rotation.y = Math.atan2(emergeX - curbTargetX, 0.45 - curbTargetZ);
+        anim.charRig.leftLegPivot.rotation.x = Math.sin(stride) * 0.7;
+        anim.charRig.rightLegPivot.rotation.x = -Math.sin(stride) * 0.7;
+        anim.charRig.leftArmPivot.rotation.x = -Math.sin(stride) * 0.52;
+        anim.charRig.rightArmPivot.rotation.x = Math.sin(stride) * 0.52;
+        anim.charRig.rightArmPivot.rotation.z = 0;
+      } else {
+        anim.charRig.root.visible = true;
+        anim.charRig.root.position.set(curbTargetX, 0.2, curbTargetZ);
+        anim.charRig.root.rotation.y = Math.PI / 2;
+        anim.charRig.leftLegPivot.rotation.x = 0;
+        anim.charRig.rightLegPivot.rotation.x = 0;
+        anim.charRig.leftArmPivot.rotation.x = 0;
+        anim.charRig.rightArmPivot.rotation.x = 0;
+        anim.charRig.rightArmPivot.rotation.z = 2.4 + Math.sin(p * 30) * 0.45;
+      }
+
+      if (!anim.holdForDebug && p >= 1) {
+        this.clearBoardingAnim();
+        this.finishFare();
+      }
     }
   }
 
@@ -1286,26 +1701,26 @@ export class GameEngine {
     this.cockpitRig.gearLeverPivot.rotation.x = this.leverAngle;
     this.cockpitRig.gearKnobMat.emissiveIntensity = 0.12 + reach * 0.95;
 
-    // Steering wheel 3 o'clock grip in cockpit local coordinates
-    this.tmpWheelHandPos.set(0.175, 0.02, 0.02);
+    // Steering wheel 3 o'clock grip in cockpit local coordinates (enlarged 0.22-radius wheel)
+    this.tmpWheelHandPos.set(0.215, 0.02, 0.02);
     this.tmpWheelHandPos.applyEuler(this.cockpitRig.steeringPivot.rotation);
     this.tmpWheelHandPos.add(this.cockpitRig.steeringPivot.position);
 
-    // Live 3D gear knob position in cockpit local coordinates (console at 0.02, 0.99, -0.46)
-    this.tmpKnobPos.set(0.02, 1.155, -0.46 + Math.sin(this.leverAngle) * 0.18);
+    // Live 3D gear knob position in cockpit local coordinates (console at 0.05, 0.93, -0.45)
+    this.tmpKnobPos.set(0.05, 1.095, -0.45 + Math.sin(this.leverAngle) * 0.18);
 
     // Blend driver right hand smoothly from wheel -> gear knob -> wheel
     this.cockpitRig.rightHandGroup.position.lerpVectors(this.tmpWheelHandPos, this.tmpKnobPos, reach);
 
     // Connect forearm mesh cleanly from shoulder to right hand in local cockpit space
     this.tmpArmMid.addVectors(this.tmpShoulderPos, this.cockpitRig.rightHandGroup.position).multiplyScalar(0.5);
-    const dirVec = this.tmpKnobPos.copy(this.cockpitRig.rightHandGroup.position).sub(this.tmpShoulderPos);
-    const armLen = dirVec.length();
+    this.tmpArmDir.copy(this.cockpitRig.rightHandGroup.position).sub(this.tmpShoulderPos);
+    const armLen = this.tmpArmDir.length();
     this.cockpitRig.rightArmMesh.position.copy(this.tmpArmMid);
     this.cockpitRig.rightArmMesh.scale.set(0.078, 0.078, Math.max(0.18, armLen));
     if (armLen > 0.001) {
-      dirVec.divideScalar(armLen);
-      this.cockpitRig.rightArmMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dirVec);
+      this.tmpArmDir.divideScalar(armLen);
+      this.cockpitRig.rightArmMesh.quaternion.setFromUnitVectors(this.tmpZAxis, this.tmpArmDir);
     }
   }
 
@@ -1322,6 +1737,23 @@ export class GameEngine {
   private emitHud(): void {
     const shiftProgress =
       this.shiftAnimTimer > 0 ? 1 - this.shiftAnimTimer / this.shiftAnimDuration : 0;
+    const boardingStatus: BoardingStatus | null = this.boardingAnim
+      ? {
+          phase: this.boardingAnim.phase,
+          passengerName: this.boardingAnim.passengerName,
+          progress: this.boardingAnim.progress,
+          isRadio: this.boardingAnim.isRadio,
+        }
+      : null;
+    const radioPickup: RadioPickupInfo | null =
+      !this.activeFare && this.streetPassenger?.isRadioPickup
+        ? {
+            passengerName: this.streetPassenger.offer.passengerName,
+            destination: this.streetPassenger.offer.destination,
+            distanceMeters: Math.max(0, Math.round(this.vehicle.worldZ - this.streetPassenger.worldZ)),
+            overshot: this.streetPassenger.overshot,
+          }
+        : null;
     this.onHudUpdate({
       screen: this.screen,
       speedKmh: this.vehicle.speedKmh,
@@ -1349,6 +1781,8 @@ export class GameEngine {
       radarFlashAlpha: this.radarFlashAlpha,
       fare: this.activeFare ? { ...this.activeFare } : null,
       overshotDropoff: this.overshotDropoff,
+      boardingStatus,
+      radioPickup,
       pendingDispatch: this.pendingDispatch ? { ...this.pendingDispatch } : null,
       activeDialogue: this.activeDialogue ? { ...this.activeDialogue } : null,
       activeSubtitle: this.activeSubtitle ? { ...this.activeSubtitle } : null,
