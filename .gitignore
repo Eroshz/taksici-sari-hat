@@ -1,0 +1,20 @@
+# Web build & dependencies
+web/node_modules/
+web/dist/
+
+# Android build outputs, local SDK config & signing keystore
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+android/keystore/
+android/app/src/main/assets/www/
+*.jks
+*.keystore
+
+# Release APK binaries (published via GitHub Releases)
+releases/
+
+# OS / editor noise
+.DS_Store
+*.log
