@@ -230,5 +230,90 @@ describe('SaveManager', () => {
     map.set('taksici_sari_hat_save_v1', '{broken-json');
     const recovered = loadSave(fakeStorage);
     expect(recovered.ownedTaxis).toContain('klasik');
+    expect(recovered.ownedOrnaments).toContain('nazar');
+    expect(recovered.ownedHorns).toContain('standard');
+  });
+
+  it('persists ownedOrnaments and ownedHorns and backfills missing arrays on old saves', () => {
+    const map = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+    };
+    const legacy = { cash: 900, ornament: 'tesbih', horn: 'dual' };
+    map.set('taksici_sari_hat_save_v1', JSON.stringify(legacy));
+    const loaded = loadSave(fakeStorage);
+    expect(loaded.ownedOrnaments).toContain('tesbih');
+    expect(loaded.ownedOrnaments).toContain('nazar');
+    expect(loaded.ownedHorns).toContain('dual');
+    expect(loaded.ownedHorns).toContain('standard');
+  });
+});
+
+describe('AutomaticTransmissionHysteresis', () => {
+  it('upshifts cleanly with gearShift event and avoids hunting around boundary speeds', () => {
+    const taxi = TAXI_BY_ID.sedan;
+    const state = createInitialVehicleState(taxi.tankCapacity);
+    let upshiftCount = 0;
+    let downshiftCount = 0;
+    let sawShiftCut = false;
+
+    // Accelerate from standstill past 52 km/h (1->2 at 24 km/h, 2->3 at 48 km/h)
+    for (let i = 0; i < 180; i++) {
+      const ev = stepVehiclePhysics(
+        state,
+        { throttle: 1, brake: 0, steer: 0, gearMode: 'D', laneAssist: true },
+        taxi,
+        1 / 60,
+      );
+      if (ev.gearShift?.direction === 'up') {
+        upshiftCount += 1;
+        if (state.shiftCutTimer > 0) sawShiftCut = true;
+      }
+    }
+    expect(upshiftCount).toBeGreaterThanOrEqual(2);
+    expect(sawShiftCut).toBe(true);
+    expect(state.gearIndex).toBeGreaterThanOrEqual(3);
+
+    // Hold slightly below upshift threshold (44 km/h): hysteresis should KEEP gear 3 without downshifting!
+    state.gearIndex = 3;
+    state.displayGear = '3';
+    state.speedMs = 44 / 3.6;
+    const evHold = stepVehiclePhysics(
+      state,
+      { throttle: 0.25, brake: 0, steer: 0, gearMode: 'D', laneAssist: true },
+      taxi,
+      1 / 60,
+    );
+    expect(evHold.gearShift).toBeNull();
+    expect(state.gearIndex).toBe(3);
+
+    // Decelerate sharply below 37 km/h -> downshifts cleanly to 2
+    state.speedMs = 34 / 3.6;
+    const evDown = stepVehiclePhysics(
+      state,
+      { throttle: 0, brake: 0.5, steer: 0, gearMode: 'D', laneAssist: true },
+      taxi,
+      1 / 60,
+    );
+    if (evDown.gearShift?.direction === 'down') downshiftCount += 1;
+    expect(downshiftCount).toBe(1);
+    expect(state.gearIndex).toBe(2);
+  });
+
+  it('tracks negative signedRemainingMeters when overshooting dropoff', () => {
+    const offer = createOffer('street', 'carsi', 'day', TAXI_BY_ID.klasik, () => 0.1);
+    const fare = createActiveFare({
+      offer,
+      shift: 'day',
+      taxi: TAXI_BY_ID.klasik,
+      useFixedBargain: false,
+      playerWorldZ: 0,
+    });
+    updateActiveFare(fare, 1.0, 20, fare.dropoffWorldZ - 45);
+    expect(fare.signedRemainingMeters).toBe(-45);
+    expect(fare.remainingMeters).toBe(0);
   });
 });

@@ -112,6 +112,8 @@ export interface ActiveFare {
   totalDistanceMeters: number;
   traveledMeters: number;
   remainingMeters: number;
+  signedRemainingMeters: number;
+  overshotWarned: boolean;
   waitingSeconds: number;
   meteredFare: number;
   mood: number;
@@ -198,6 +200,8 @@ export interface PlayerSaveData {
   ratingCount: number;
   bestMakasCombo: number;
   ownedTaxis: TaxiModelId[];
+  ownedOrnaments: OrnamentType[];
+  ownedHorns: HornType[];
   selectedTaxi: TaxiModelId;
   upgrades: Record<TaxiModelId, UpgradeLevels>;
   plateText: string;
@@ -206,6 +210,13 @@ export interface PlayerSaveData {
   lastMissionDate: string;
   missions: DailyMission[];
   settings: GameSettings;
+}
+
+export interface GearShiftEvent {
+  from: string;
+  to: string;
+  direction: 'up' | 'down' | 'mode';
+  seq: number;
 }
 
 export interface RankSpec {
@@ -234,8 +245,11 @@ export interface HudSnapshot {
   screen: ScreenMode;
   speedKmh: number;
   rpm: number;
+  rpmRatio: number;
   displayGear: string;
   gearMode: GearMode;
+  lastGearShift: GearShiftEvent | null;
+  shiftAnimProgress: number;
   fuelPct: number;
   cash: number;
   avgRating: number;
@@ -253,6 +267,7 @@ export interface HudSnapshot {
   radarAheadMeters: number | null;
   radarFlashAlpha: number;
   fare: ActiveFare | null;
+  overshotDropoff: boolean;
   pendingDispatch: DispatchOffer | null;
   activeDialogue: DialoguePrompt | null;
   activeSubtitle: { speaker: string; text: string; color?: string } | null;
@@ -284,6 +299,8 @@ declare global {
       spawnStreetPassengerNow: () => void;
       triggerDispatchNow: () => void;
       acceptDispatchAndDialogue: () => void;
+      triggerGearShiftNow: (fromGear?: number, toGear?: number, progress?: number) => void;
+      triggerToastNow: (text: string, subtext?: string) => void;
       setSpeedKmh: (kmh: number) => void;
       setSteering: (val: number) => void;
       getState: () => {
@@ -291,6 +308,7 @@ declare global {
         cameraMode: CameraMode;
         shift: ShiftTime;
         speedKmh: number;
+        displayGear: string;
         cash: number;
         hasFare: boolean;
         hasDialogue: boolean;

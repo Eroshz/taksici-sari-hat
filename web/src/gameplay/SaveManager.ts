@@ -1,6 +1,6 @@
-import { TAXI_BY_ID } from '../data/catalog';
+import { HORNS, ORNAMENTS, TAXI_BY_ID } from '../data/catalog';
 import { generateDailyMissions, getTodayKey } from './MissionAndDispatch';
-import type { PlayerSaveData, TaxiModelId, UpgradeLevels } from '../types/game';
+import type { HornType, OrnamentType, PlayerSaveData, TaxiModelId, UpgradeLevels } from '../types/game';
 
 export const SAVE_STORAGE_KEY = 'taksici_sari_hat_save_v1';
 
@@ -18,6 +18,8 @@ export function createDefaultSave(): PlayerSaveData {
     ratingCount: 5,
     bestMakasCombo: 0,
     ownedTaxis: ['klasik'],
+    ownedOrnaments: ['nazar', 'none'],
+    ownedHorns: ['standard'],
     selectedTaxi: 'klasik',
     upgrades: {
       klasik: defaultUpgrades(),
@@ -62,6 +64,9 @@ export function loadSave(storage?: Pick<Storage, 'getItem'>): PlayerSaveData {
     const parsed = JSON.parse(raw) as Partial<PlayerSaveData>;
     if (!parsed || typeof parsed !== 'object') return defaults;
 
+    const validOrnaments = new Set<OrnamentType>(ORNAMENTS.map((o) => o.id));
+    const validHorns = new Set<HornType>(HORNS.map((h) => h.id));
+
     const merged: PlayerSaveData = {
       ...defaults,
       ...parsed,
@@ -69,6 +74,14 @@ export function loadSave(storage?: Pick<Storage, 'getItem'>): PlayerSaveData {
         Array.isArray(parsed.ownedTaxis) && parsed.ownedTaxis.length > 0
           ? parsed.ownedTaxis.filter((id): id is TaxiModelId => id in TAXI_BY_ID)
           : ['klasik'],
+      ownedOrnaments:
+        Array.isArray(parsed.ownedOrnaments) && parsed.ownedOrnaments.length > 0
+          ? parsed.ownedOrnaments.filter((id): id is OrnamentType => validOrnaments.has(id))
+          : ['nazar', 'none'],
+      ownedHorns:
+        Array.isArray(parsed.ownedHorns) && parsed.ownedHorns.length > 0
+          ? parsed.ownedHorns.filter((id): id is HornType => validHorns.has(id))
+          : ['standard'],
       upgrades: {
         klasik: { ...defaultUpgrades(), ...(parsed.upgrades?.klasik ?? {}) },
         sedan: { ...defaultUpgrades(), ...(parsed.upgrades?.sedan ?? {}) },
@@ -88,6 +101,11 @@ export function loadSave(storage?: Pick<Storage, 'getItem'>): PlayerSaveData {
     if (!merged.ownedTaxis.includes(merged.selectedTaxi)) {
       merged.selectedTaxi = 'klasik';
     }
+    if (!merged.ownedOrnaments.includes('nazar')) merged.ownedOrnaments.push('nazar');
+    if (!merged.ownedOrnaments.includes('none')) merged.ownedOrnaments.push('none');
+    if (!merged.ownedOrnaments.includes(merged.ornament)) merged.ownedOrnaments.push(merged.ornament);
+    if (!merged.ownedHorns.includes('standard')) merged.ownedHorns.push('standard');
+    if (!merged.ownedHorns.includes(merged.horn)) merged.ownedHorns.push(merged.horn);
 
     // Refresh daily missions if date changed
     const today = getTodayKey();

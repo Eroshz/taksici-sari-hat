@@ -103,28 +103,50 @@ export class TrafficManager {
 
       // Simple safe following distance inside same lane
       let targetSpeed = this.laneBaseSpeed(car.lane);
+      let braking = false;
       for (let j = 0; j < this.maxCars; j++) {
         if (i === j) continue;
         const other = this.cars[j];
         if (other.lane !== car.lane) continue;
         const gap = car.worldZ - other.worldZ; // >0 if other is ahead (-Z)
-        const minGap = car.rig.halfLength + other.rig.halfLength + 9;
+        const minGap = car.rig.halfLength + other.rig.halfLength + 10;
         if (gap > 0 && gap < minGap) {
           targetSpeed = Math.min(targetSpeed, other.speedMs * 0.85);
+          braking = true;
         }
       }
       car.speedMs += (targetSpeed - car.speedMs) * Math.min(1, 2.2 * dt);
       car.worldZ -= car.speedMs * dt;
+      car.rig.tailMat.color.setHex(braking ? 0xff4444 : 0xb91c1c);
 
       // Spin wheels
       const dSpin = (car.speedMs * dt) / 0.36;
       for (const w of car.rig.wheels) w.rotation.x -= dSpin;
 
-      // Recycle far behind or far ahead cars
+      // Recycle far behind or far ahead cars without overlapping another car in same lane
       const relZ = car.worldZ - playerWorldZ; // negative is ahead
       if (relZ > 45 || relZ < -310) {
-        car.lane = Math.floor(Math.random() * 3) as 0 | 1 | 2;
-        car.worldZ = playerWorldZ - 210 - Math.random() * 95;
+        let chosenLane = Math.floor(Math.random() * 3) as 0 | 1 | 2;
+        let candidateZ = playerWorldZ - 210 - Math.random() * 95;
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const testLane = ((chosenLane + attempt) % 3) as 0 | 1 | 2;
+          const testZ = playerWorldZ - 205 - Math.random() * 105 - attempt * 6;
+          let clear = true;
+          for (let j = 0; j < this.maxCars; j++) {
+            if (i === j || !this.cars[j].rig.root.visible) continue;
+            if (this.cars[j].lane === testLane && Math.abs(this.cars[j].worldZ - testZ) < 28) {
+              clear = false;
+              break;
+            }
+          }
+          if (clear) {
+            chosenLane = testLane;
+            candidateZ = testZ;
+            break;
+          }
+        }
+        car.lane = chosenLane;
+        car.worldZ = candidateZ;
         car.speedMs = this.laneBaseSpeed(car.lane) + Math.random() * 2.5;
         car.nearMissAwarded = false;
       }

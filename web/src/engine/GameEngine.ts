@@ -37,6 +37,7 @@ import type {
   DialoguePrompt,
   DispatchOffer,
   GearMode,
+  GearShiftEvent,
   HornType,
   HudNotification,
   HudSnapshot,
@@ -111,6 +112,19 @@ export class GameEngine {
   private notification: HudNotification | null = null;
   private notifSeq = 1;
   private receipt: ReceiptSummary | null = null;
+
+  // Automatic gear-shift animation state
+  private shiftAnimTimer = 0;
+  private readonly shiftAnimDuration = 0.56;
+  private shiftAnimHold = false;
+  private shiftAnimSeq = 0;
+  private lastGearShift: GearShiftEvent | null = null;
+  private leverAngle = 0.08;
+  private tmpWheelHandPos = new THREE.Vector3();
+  private tmpKnobPos = new THREE.Vector3();
+  private tmpShoulderPos = new THREE.Vector3(0.06, 0.89, 0.04);
+  private tmpArmMid = new THREE.Vector3();
+  private overshotDropoff = false;
 
   private streetSpawnCooldown = 3.5;
   private dispatchCooldown = 9.0;
@@ -243,6 +257,27 @@ export class GameEngine {
           this.emitHud();
         }
       },
+      triggerGearShiftNow: (fromGear = 1, toGear = 2, progress = 0.44) => {
+        this.vehicle.gearIndex = toGear;
+        this.vehicle.displayGear = String(toGear);
+        this.vehicle.shiftDirection = toGear >= fromGear ? 'up' : 'down';
+        this.vehicle.shiftCutTimer = 0.14;
+        this.shiftAnimSeq += 1;
+        this.lastGearShift = {
+          from: String(fromGear),
+          to: String(toGear),
+          direction: toGear >= fromGear ? 'up' : 'down',
+          seq: this.shiftAnimSeq,
+        };
+        this.shiftAnimTimer = this.shiftAnimDuration * (1 - Math.max(0.05, Math.min(0.95, progress)));
+        this.shiftAnimHold = true;
+        this.updateCockpitGearAnim(0);
+        this.emitHud();
+      },
+      triggerToastNow: (text, subtext) => {
+        this.showNotification(text, subtext, 'bonus', 4.0);
+        this.emitHud();
+      },
       setSpeedKmh: (kmh) => {
         this.vehicle.speedMs = kmh / 3.6;
         this.vehicle.speedKmh = kmh;
@@ -256,6 +291,7 @@ export class GameEngine {
         cameraMode: this.save.settings.cameraMode,
         shift: this.save.settings.shift,
         speedKmh: this.vehicle.speedKmh,
+        displayGear: this.vehicle.displayGear,
         cash: this.save.cash,
         hasFare: this.activeFare !== null,
         hasDialogue: this.activeDialogue !== null,
@@ -421,10 +457,27 @@ export class GameEngine {
   }
 
   public toggleGear(): void {
-    this.audio.playClick();
+    const prev = this.gearMode;
     this.gearMode = this.gearMode === 'D' ? 'R' : 'D';
+    this.triggerGearShiftAnim(prev, this.gearMode, 'mode');
     this.vibrate(18);
     this.emitHud();
+  }
+
+  public closeModal(): void {
+    this.setScreen(this.prevScreenBeforeModal === 'paused' ? 'paused' : 'menu');
+  }
+
+  private triggerGearShiftAnim(from: string, to: string, direction: 'up' | 'down' | 'mode'): void {
+    const taxi = getEffectiveTaxiStats(this.save);
+    this.shiftAnimSeq += 1;
+    this.lastGearShift = { from, to, direction, seq: this.shiftAnimSeq };
+    this.shiftAnimTimer = this.shiftAnimDuration;
+    this.shiftAnimHold = false;
+    this.audio.playGearShift(direction, taxi.hasTurbo);
+    if (direction !== 'mode') {
+      this.vibrate(12);
+    }
   }
 
   public honk(): void {
@@ -485,6 +538,10 @@ export class GameEngine {
     const stats = getEffectiveTaxiStats(this.save);
     this.vehicle = createInitialVehicleState(stats.tankCapacity);
     this.gearMode = 'D';
+    this.shiftAnimTimer = 0;
+    this.shiftAnimHold = false;
+    this.lastGearShift = null;
+    this.overshotDropoff = false;
     this.activeFare = null;
     this.pendingDispatch = null;
     this.activeDialogue = null;
@@ -539,6 +596,7 @@ export class GameEngine {
       this.showNotification(`${spec.name} Alındı!`, 'Garajda seçildi', 'bonus', 2.5);
     } else {
       this.showNotification('Yetersiz Kasa', `${spec.price} ₺ gerekli`, 'warn', 2.0);
+      this.emitHud();
       return;
     }
     persistSave(this.save);
@@ -554,6 +612,7 @@ export class GameEngine {
     const cost = UPGRADE_META[key].costs[lvl];
     if (this.save.cash < cost) {
       this.showNotification('Yetersiz Kasa', `${cost} ₺ gerekli`, 'warn', 1.8);
+      this.emitHud();
       return;
     }
     this.save.cash -= cost;
@@ -574,18 +633,30 @@ export class GameEngine {
       this.exteriorRig.plateMat.map = this.textures.getPlateTexture(this.save.plateText);
       this.exteriorRig.plateMat.needsUpdate = true;
     }
+    this.audio.playClick();
+    this.showNotification('Plaka Güncellendi!', this.save.plateText, 'bonus', 2.0);
     this.emitHud();
   }
 
   public selectOrnament(id: OrnamentType): void {
     const meta = ORNAMENTS.find((o) => o.id === id);
     if (!meta) return;
-    if (meta.cost > 0 && this.save.ornament !== id && this.save.cash < meta.cost) {
-      this.showNotification('Yetersiz Kasa', `${meta.cost} ₺ gerekli`, 'warn', 1.8);
-      return;
+    const owned = this.save.ownedOrnaments.includes(id);
+    if (!owned) {
+      if (this.save.cash < meta.cost) {
+        this.showNotification('Yetersiz Kasa', `${meta.label} için ${meta.cost} ₺ gerekli`, 'warn', 2.0);
+        this.emitHud();
+        return;
+      }
+      this.save.cash -= meta.cost;
+      this.save.ownedOrnaments.push(id);
+      this.audio.playCashChime();
+      this.showNotification(`${meta.label} Alındı!`, `-${meta.cost} ₺ • Aynaya takıldı`, 'bonus', 2.2);
+    } else {
+      this.audio.playClick();
+      this.showNotification(`${meta.label} Seçildi`, 'Ayna süsü güncellendi', 'info', 1.5);
     }
     this.save.ornament = id;
-    this.audio.playClick();
     persistSave(this.save);
     this.rebuildTaxiRigs();
     this.emitHud();
@@ -594,9 +665,19 @@ export class GameEngine {
   public selectHorn(id: HornType): void {
     const meta = HORNS.find((h) => h.id === id);
     if (!meta) return;
-    if (meta.cost > 0 && this.save.horn !== id && this.save.cash < meta.cost) {
-      this.showNotification('Yetersiz Kasa', `${meta.cost} ₺ gerekli`, 'warn', 1.8);
-      return;
+    const owned = this.save.ownedHorns.includes(id);
+    if (!owned) {
+      if (this.save.cash < meta.cost) {
+        this.showNotification('Yetersiz Kasa', `${meta.label} için ${meta.cost} ₺ gerekli`, 'warn', 2.0);
+        this.emitHud();
+        return;
+      }
+      this.save.cash -= meta.cost;
+      this.save.ownedHorns.push(id);
+      this.audio.playCashChime();
+      this.showNotification(`${meta.label} Alındı!`, `-${meta.cost} ₺ • Korna takıldı`, 'bonus', 2.2);
+    } else {
+      this.showNotification(`${meta.label} Seçildi`, 'Korna güncellendi', 'info', 1.5);
     }
     this.save.horn = id;
     this.audio.playHorn(id);
@@ -647,10 +728,20 @@ export class GameEngine {
   public triggerContextAction(): void {
     const ctx = this.getContextualAction();
     if (ctx.type === 'pickup' && this.streetPassenger && !this.activeFare) {
+      if (this.vehicle.speedKmh > 28) {
+        this.showNotification('Önce Yavaşla!', 'Yolcuyu almak için frene bas (< 28 km/h)', 'warn', 1.8);
+        this.emitHud();
+        return;
+      }
       const offer = this.streetPassenger.offer;
       this.clearStreetPassenger();
       this.startFare(offer, false);
     } else if (ctx.type === 'dropoff' && this.activeFare) {
+      if (this.vehicle.speedKmh > 28) {
+        this.showNotification('Önce Yavaşla!', 'Yolcuyu indirmek için frene bas (< 28 km/h)', 'warn', 1.8);
+        this.emitHud();
+        return;
+      }
       this.finishFare();
     } else if (ctx.type === 'refuel') {
       this.refuelFuelStep();
@@ -698,6 +789,7 @@ export class GameEngine {
 
   private startFare(offer: DispatchOffer, useBargain: boolean): void {
     const taxi = getEffectiveTaxiStats(this.save);
+    this.overshotDropoff = false;
     this.activeFare = createActiveFare({
       offer,
       shift: this.save.settings.shift,
@@ -726,6 +818,7 @@ export class GameEngine {
     const receipt = computeRideReceipt(this.activeFare);
     this.receipt = receipt;
     this.activeFare = null;
+    this.overshotDropoff = false;
     this.activeDialogue = null;
     this.clearDropoffBeacon();
     this.setBackseatPassenger(null);
@@ -803,11 +896,11 @@ export class GameEngine {
   }
 
   private getContextualAction(): ContextualAction {
-    if (this.activeFare && this.activeFare.remainingMeters <= 38) {
+    if (this.activeFare && (this.activeFare.remainingMeters <= 38 || this.overshotDropoff)) {
       return {
         type: 'dropoff',
-        label: this.vehicle.speedKmh <= 18 ? 'YOLCUYU İNDİR' : 'YAVAŞLA & İNDİR',
-        hint: this.activeFare.destination,
+        label: this.vehicle.speedKmh <= 28 ? 'YOLCUYU İNDİR' : 'YAVAŞLA & İNDİR',
+        hint: this.overshotDropoff ? 'Hemen dur!' : this.activeFare.destination,
       };
     }
     if (!this.activeFare && this.streetPassenger) {
@@ -815,7 +908,7 @@ export class GameEngine {
       if (dist <= 22) {
         return {
           type: 'pickup',
-          label: this.vehicle.speedKmh <= 22 ? 'YOLCUYU AL' : 'YAVAŞLA & AL',
+          label: this.vehicle.speedKmh <= 28 ? 'YOLCUYU AL' : 'YAVAŞLA & AL',
           hint: `${this.streetPassenger.offer.destination}`,
         };
       }
@@ -883,6 +976,10 @@ export class GameEngine {
         taxi,
         dt,
       );
+
+      if (events.gearShift) {
+        this.triggerGearShiftAnim(events.gearShift.from, events.gearShift.to, events.gearShift.direction);
+      }
 
       // Update world chunks
       const worldInfo = this.world.update(this.vehicle.worldZ);
@@ -993,8 +1090,21 @@ export class GameEngine {
           this.audio.playRadioRing();
           this.emitHud();
         }
-        // Auto-complete dropoff if player stops right on the green marker
-        if (this.activeFare.remainingMeters <= 18 && this.vehicle.speedKmh <= 8) {
+        // Overshoot recovery: warn once and let player drop off safely as soon as they stop
+        if (this.activeFare.signedRemainingMeters < -38) {
+          this.overshotDropoff = true;
+          if (!this.activeFare.overshotWarned) {
+            this.activeFare.overshotWarned = true;
+            this.activeFare.mood = clampMood(this.activeFare.mood - 6);
+            this.showSubtitle(this.activeFare.passengerName, 'İneceğimiz yeri geçtik usta! Hemen dur!', '#FCA5A5');
+            this.showNotification('Hedefi Geçtin!', 'Hemen durup yolcuyu indir', 'warn', 2.8);
+          }
+        }
+        // Auto-complete dropoff when stopping at destination (or after overshoot)
+        if (
+          (this.activeFare.remainingMeters <= 18 && this.vehicle.speedKmh <= 8) ||
+          (this.overshotDropoff && this.vehicle.speedKmh <= 12)
+        ) {
           this.finishFare();
         }
       } else {
@@ -1005,12 +1115,20 @@ export class GameEngine {
             this.spawnStreetPassenger(95 + Math.random() * 55);
             this.streetSpawnCooldown = 10;
           }
-        } else if (this.vehicle.worldZ < this.streetPassenger.worldZ - 26) {
-          this.clearStreetPassenger();
-          this.streetSpawnCooldown = 5;
+        } else {
+          const distToPassenger = Math.abs(this.vehicle.worldZ - this.streetPassenger.worldZ);
+          if (distToPassenger <= 16 && this.vehicle.speedKmh <= 12) {
+            // Effortless auto-pickup when stopping beside street passenger
+            const offer = this.streetPassenger.offer;
+            this.clearStreetPassenger();
+            this.startFare(offer, false);
+          } else if (this.vehicle.worldZ < this.streetPassenger.worldZ - 26) {
+            this.clearStreetPassenger();
+            this.streetSpawnCooldown = 5;
+          }
         }
 
-        if (!this.pendingDispatch) {
+        if (!this.pendingDispatch && !this.activeFare) {
           this.dispatchCooldown -= dt;
           if (this.dispatchCooldown <= 0) {
             this.spawnRadioDispatch();
@@ -1062,15 +1180,16 @@ export class GameEngine {
       this.exteriorRig.bodyGroup.rotation.set(this.vehicle.pitch, 0, this.vehicle.roll);
       for (const w of this.exteriorRig.wheels) w.rotation.x = -this.vehicle.wheelSpin;
 
-      // Update cockpit steering wheel, needles, and swinging ornament pendulum
+      // Update cockpit steering wheel, properly pivoted analog needles, ornament pendulum, and 3D automatic gear shift animation
       this.cockpitRig.steeringPivot.rotation.z = -this.vehicle.steeringAngle * 1.25;
-      this.cockpitRig.speedNeedle.rotation.z = 2.2 - (this.vehicle.speedKmh / 180) * 4.2;
-      this.cockpitRig.rpmNeedle.rotation.z = 2.2 - (this.vehicle.rpm / 6500) * 4.2;
+      this.cockpitRig.speedNeedlePivot.rotation.z = 2.2 - (this.vehicle.speedKmh / 180) * 4.2;
+      this.cockpitRig.rpmNeedlePivot.rotation.z = 2.2 - (this.vehicle.rpm / 6500) * 4.2;
       const targetPend = this.vehicle.steeringAngle * 0.35;
       this.pendulumVel += (targetPend - this.pendulumAngle) * 18 * dt;
       this.pendulumVel *= 0.88;
       this.pendulumAngle += this.pendulumVel * dt;
       this.cockpitRig.ornamentPivot.rotation.z = this.pendulumAngle;
+      this.updateCockpitGearAnim(dt);
 
       // Update live 3D Taksimetre screen canvas (throttled internally)
       this.textures.updateTaksimetre(
@@ -1080,9 +1199,16 @@ export class GameEngine {
       );
 
       this.updateHeadlights();
-      this.audio.updateEngine(this.vehicle.rpm, this.inputThrottle, true, taxi.hasTurbo, this.isInTunnel);
+      this.audio.updateEngine(
+        this.vehicle.rpm,
+        this.inputThrottle,
+        true,
+        taxi.hasTurbo,
+        this.isInTunnel,
+        this.vehicle.shiftCutTimer > 0,
+      );
     } else {
-      this.audio.updateEngine(0, 0, false, false, false);
+      this.audio.updateEngine(0, 0, false, false, false, false);
     }
 
     // Subtitles & Notifications decay
@@ -1119,6 +1245,70 @@ export class GameEngine {
     }
   }
 
+  private updateCockpitGearAnim(dt: number): void {
+    if (!this.cockpitRig) return;
+
+    if (this.shiftAnimTimer > 0 && !this.shiftAnimHold) {
+      this.shiftAnimTimer = Math.max(0, this.shiftAnimTimer - dt);
+    }
+
+    const progress =
+      this.shiftAnimTimer > 0 ? 1 - this.shiftAnimTimer / this.shiftAnimDuration : 0;
+
+    // 3-phase smooth curve: reach -> hold/push -> return to steering wheel
+    let reach = 0;
+    if (this.shiftAnimTimer > 0) {
+      if (progress < 0.28) {
+        const t = progress / 0.28;
+        reach = t * t * (3 - 2 * t);
+      } else if (progress < 0.64) {
+        reach = 1;
+      } else {
+        const t = (1 - progress) / 0.36;
+        reach = t * t * (3 - 2 * t);
+      }
+    }
+
+    // Target automatic gear lever detent angle
+    const targetLever =
+      this.gearMode === 'R'
+        ? -0.34
+        : this.vehicle.gearIndex <= 0
+          ? 0.0
+          : 0.14 + this.vehicle.gearIndex * 0.045;
+    // Extra brisk flick during the middle shift phase
+    const shiftKick =
+      this.shiftAnimTimer > 0 && progress >= 0.28 && progress <= 0.64
+        ? Math.sin(((progress - 0.28) / 0.36) * Math.PI) *
+          (this.lastGearShift?.direction === 'up' ? 0.16 : -0.14)
+        : 0;
+    this.leverAngle += (targetLever + shiftKick - this.leverAngle) * Math.min(1, Math.max(0.22, dt * 16));
+    this.cockpitRig.gearLeverPivot.rotation.x = this.leverAngle;
+    this.cockpitRig.gearKnobMat.emissiveIntensity = 0.12 + reach * 0.95;
+
+    // Steering wheel 3 o'clock grip in cockpit local coordinates
+    this.tmpWheelHandPos.set(0.175, 0.02, 0.02);
+    this.tmpWheelHandPos.applyEuler(this.cockpitRig.steeringPivot.rotation);
+    this.tmpWheelHandPos.add(this.cockpitRig.steeringPivot.position);
+
+    // Live 3D gear knob position in cockpit local coordinates (console at 0.02, 0.99, -0.46)
+    this.tmpKnobPos.set(0.02, 1.155, -0.46 + Math.sin(this.leverAngle) * 0.18);
+
+    // Blend driver right hand smoothly from wheel -> gear knob -> wheel
+    this.cockpitRig.rightHandGroup.position.lerpVectors(this.tmpWheelHandPos, this.tmpKnobPos, reach);
+
+    // Connect forearm mesh cleanly from shoulder to right hand in local cockpit space
+    this.tmpArmMid.addVectors(this.tmpShoulderPos, this.cockpitRig.rightHandGroup.position).multiplyScalar(0.5);
+    const dirVec = this.tmpKnobPos.copy(this.cockpitRig.rightHandGroup.position).sub(this.tmpShoulderPos);
+    const armLen = dirVec.length();
+    this.cockpitRig.rightArmMesh.position.copy(this.tmpArmMid);
+    this.cockpitRig.rightArmMesh.scale.set(0.078, 0.078, Math.max(0.18, armLen));
+    if (armLen > 0.001) {
+      dirVec.divideScalar(armLen);
+      this.cockpitRig.rightArmMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dirVec);
+    }
+  }
+
   private render(): void {
     const isCockpitPlaying =
       (this.screen === 'playing' || this.screen === 'paused' || this.screen === 'receipt') &&
@@ -1130,12 +1320,17 @@ export class GameEngine {
   }
 
   private emitHud(): void {
+    const shiftProgress =
+      this.shiftAnimTimer > 0 ? 1 - this.shiftAnimTimer / this.shiftAnimDuration : 0;
     this.onHudUpdate({
       screen: this.screen,
       speedKmh: this.vehicle.speedKmh,
       rpm: this.vehicle.rpm,
+      rpmRatio: Math.max(0, Math.min(1, (this.vehicle.rpm - 700) / 5300)),
       displayGear: this.vehicle.displayGear,
       gearMode: this.gearMode,
+      lastGearShift: this.lastGearShift ? { ...this.lastGearShift } : null,
+      shiftAnimProgress: shiftProgress,
       fuelPct: getFuelPercent(this.vehicle),
       cash: Math.round(this.save.cash),
       avgRating: getAverageRating(this.save),
@@ -1153,6 +1348,7 @@ export class GameEngine {
       radarAheadMeters: this.radarAheadMeters,
       radarFlashAlpha: this.radarFlashAlpha,
       fare: this.activeFare ? { ...this.activeFare } : null,
+      overshotDropoff: this.overshotDropoff,
       pendingDispatch: this.pendingDispatch ? { ...this.pendingDispatch } : null,
       activeDialogue: this.activeDialogue ? { ...this.activeDialogue } : null,
       activeSubtitle: this.activeSubtitle ? { ...this.activeSubtitle } : null,

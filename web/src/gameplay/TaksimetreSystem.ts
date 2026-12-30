@@ -37,6 +37,8 @@ export function createActiveFare(opts: ActiveFareInitOptions): ActiveFare {
     totalDistanceMeters: offer.distanceMeters,
     traveledMeters: 0,
     remainingMeters: offer.distanceMeters,
+    signedRemainingMeters: offer.distanceMeters,
+    overshotWarned: false,
     waitingSeconds: 0,
     meteredFare: useFixedBargain && offer.bargainFare !== null ? offer.bargainFare : opening,
     mood: offer.archetype === 'fragile' ? 84 : 80,
@@ -81,7 +83,8 @@ export function updateActiveFare(
   fare.elapsedSec += dt;
   const deltaMeters = Math.max(0, forwardSpeedMs) * dt;
   fare.traveledMeters += deltaMeters;
-  fare.remainingMeters = Math.max(0, Math.round(playerWorldZ - fare.dropoffWorldZ));
+  fare.signedRemainingMeters = Math.round(playerWorldZ - fare.dropoffWorldZ);
+  fare.remainingMeters = Math.max(0, fare.signedRemainingMeters);
 
   if (forwardSpeedMs < 1.1) {
     fare.waitingSeconds += dt;

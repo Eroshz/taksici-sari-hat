@@ -56,6 +56,10 @@ export class WorldChunkManager {
   private curbGeo: THREE.BoxGeometry;
   private sidewalkGeo: THREE.BoxGeometry;
   private groundGeo: THREE.PlaneGeometry;
+  private signPostGeo: THREE.BoxGeometry;
+  private signPanelGeo: THREE.PlaneGeometry;
+  private districtSignGeo: THREE.PlaneGeometry;
+  private signPostMat: THREE.MeshStandardMaterial;
 
   constructor(
     private meshes: MeshFactory,
@@ -94,6 +98,10 @@ export class WorldChunkManager {
     this.sidewalkGeo = new THREE.BoxGeometry(6.5, 0.24, CHUNK_LENGTH + 0.4);
     this.groundGeo = new THREE.PlaneGeometry(140, CHUNK_LENGTH + 0.4);
     this.groundGeo.rotateX(-Math.PI / 2);
+    this.signPostGeo = new THREE.BoxGeometry(0.18, 3.6, 0.18);
+    this.signPanelGeo = new THREE.PlaneGeometry(2.6, 1.3);
+    this.districtSignGeo = new THREE.PlaneGeometry(4.2, 1.8);
+    this.signPostMat = new THREE.MeshStandardMaterial({ color: 0x334155 });
   }
 
   getDistrictAtWorldZ(worldZ: number): DistrictSpec {
@@ -124,34 +132,36 @@ export class WorldChunkManager {
     const rand = seededRandom(index + 17);
     const g = new THREE.Group();
 
+    const yBias = (Math.abs(index) % 2) * 0.008;
     const withCrosswalk = district.id !== 'tunel' && index % 3 === 1;
     const roadMesh = new THREE.Mesh(this.roadGeo, withCrosswalk ? this.roadMatZebra : this.roadMatPlain);
+    roadMesh.position.y = yBias;
     g.add(roadMesh);
 
     // Side ground
     const groundLeft = new THREE.Mesh(this.groundGeo, this.grassMat);
-    groundLeft.position.set(-76, -0.05, 0);
+    groundLeft.position.set(-76, -0.05 + yBias, 0);
     g.add(groundLeft);
 
     const groundRight = new THREE.Mesh(
       this.groundGeo,
       district.id === 'sahil' ? this.seaMat : this.grassMat,
     );
-    groundRight.position.set(76, district.id === 'sahil' ? -0.35 : -0.05, 0);
+    groundRight.position.set(76, (district.id === 'sahil' ? -0.35 : -0.05) + yBias, 0);
     g.add(groundRight);
 
     // Red-white painted curbs
     const curbL = new THREE.Mesh(this.curbGeo, this.curbMat);
-    curbL.position.set(-CURB_X, 0.13, 0);
+    curbL.position.set(-CURB_X, 0.13 + yBias * 0.5, 0);
     const curbR = new THREE.Mesh(this.curbGeo, this.curbMat);
-    curbR.position.set(CURB_X, 0.13, 0);
+    curbR.position.set(CURB_X, 0.13 + yBias * 0.5, 0);
     g.add(curbL, curbR);
 
     // Sidewalks
     const swL = new THREE.Mesh(this.sidewalkGeo, this.sidewalkMat);
-    swL.position.set(-CURB_X - 3.4, 0.11, 0);
+    swL.position.set(-CURB_X - 3.4, 0.11 + yBias * 0.5, 0);
     const swR = new THREE.Mesh(this.sidewalkGeo, this.sidewalkMat);
-    swR.position.set(CURB_X + 3.4, 0.11, 0);
+    swR.position.set(CURB_X + 3.4, 0.11 + yBias * 0.5, 0);
     g.add(swL, swR);
 
     // Street lamps on both edges
@@ -196,13 +206,10 @@ export class WorldChunkManager {
     if (index >= 1 && (index + 1) % 7 === 3) {
       const nextDist = this.getDistrictAtWorldZ(-(index + 1) * CHUNK_LENGTH);
       const signPost = new THREE.Group();
-      const post = new THREE.Mesh(
-        new THREE.BoxGeometry(0.18, 3.6, 0.18),
-        new THREE.MeshStandardMaterial({ color: 0x334155 }),
-      );
+      const post = new THREE.Mesh(this.signPostGeo, this.signPostMat);
       post.position.y = 1.8;
       const panel = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.6, 1.3),
+        this.signPanelGeo,
         new THREE.MeshBasicMaterial({
           map: this.textures.getRoadSignTexture(`${nextDist.speedLimit}`, 'RADAR İLERİDE', '#0284C7'),
         }),
@@ -268,7 +275,7 @@ export class WorldChunkManager {
       // Periodic blue overhead/roadside district directional sign
       if (index % 5 === 2) {
         const sign = new THREE.Mesh(
-          new THREE.PlaneGeometry(4.2, 1.8),
+          this.districtSignGeo,
           new THREE.MeshBasicMaterial({
             map: this.textures.getRoadSignTexture(district.shortName, `HIZ ${district.speedLimit}`, district.signColor),
             side: THREE.DoubleSide,
@@ -383,5 +390,9 @@ export class WorldChunkManager {
     this.curbGeo.dispose();
     this.sidewalkGeo.dispose();
     this.groundGeo.dispose();
+    this.signPostGeo.dispose();
+    this.signPanelGeo.dispose();
+    this.districtSignGeo.dispose();
+    this.signPostMat.dispose();
   }
 }

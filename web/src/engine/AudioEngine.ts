@@ -83,7 +83,14 @@ export class AudioEngine {
     }
   }
 
-  updateEngine(rpm: number, throttle: number, active: boolean, hasTurbo: boolean, inTunnel: boolean): void {
+  updateEngine(
+    rpm: number,
+    throttle: number,
+    active: boolean,
+    hasTurbo: boolean,
+    inTunnel: boolean,
+    shiftCutActive = false,
+  ): void {
     if (!this.unlocked || !this.ctx || !this.engineOsc || !this.engineSub || !this.engineFilter || !this.engineGain) {
       return;
     }
@@ -95,16 +102,63 @@ export class AudioEngine {
     }
 
     const baseFreq = 42 + (rpm / 5800) * 145;
-    this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.05);
-    this.engineSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.05);
-    this.engineFilter.frequency.setTargetAtTime(inTunnel ? 580 : 280 + throttle * 260 + rpm * 0.04, now, 0.06);
+    const cutGain = shiftCutActive ? 0.55 : 1.0;
+    this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.045);
+    this.engineSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.045);
+    this.engineFilter.frequency.setTargetAtTime(inTunnel ? 580 : 280 + throttle * 260 + rpm * 0.04, now, 0.055);
     this.engineFilter.Q.setTargetAtTime(inTunnel ? 4.5 : 1.8, now, 0.06);
-    this.engineGain.gain.setTargetAtTime(0.055 + throttle * 0.045, now, 0.06);
+    this.engineGain.gain.setTargetAtTime((0.055 + throttle * 0.045) * cutGain, now, 0.04);
 
     if (this.turboOsc && this.turboGain) {
-      const whine = hasTurbo && rpm > 2600 ? ((rpm - 2600) / 3400) * 0.022 : 0;
+      const whine = hasTurbo && rpm > 2600 && !shiftCutActive ? ((rpm - 2600) / 3400) * 0.022 : 0;
       this.turboOsc.frequency.setTargetAtTime(900 + rpm * 0.35, now, 0.05);
-      this.turboGain.gain.setTargetAtTime(whine, now, 0.06);
+      this.turboGain.gain.setTargetAtTime(whine, now, 0.05);
+    }
+  }
+
+  playGearShift(direction: 'up' | 'down' | 'mode', hasTurbo: boolean): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted || this.paused) return;
+    const now = this.ctx.currentTime;
+
+    // Soft mechanical automatic shifter click/thunk
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    const startF = direction === 'up' ? 230 : direction === 'down' ? 190 : 260;
+    const endF = direction === 'up' ? 115 : direction === 'down' ? 135 : 150;
+    osc.frequency.setValueAtTime(startF, now);
+    osc.frequency.exponentialRampToValueAtTime(endF, now + 0.055);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.085, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.075);
+
+    // Subtle turbo blow-off "pssh" on upshift for Sarı Fırtına Turbo
+    if (hasTurbo && direction === 'up') {
+      const len = Math.floor(this.ctx.sampleRate * 0.11);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      }
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buf;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(2200, now);
+      filter.frequency.exponentialRampToValueAtTime(950, now + 0.11);
+      filter.Q.value = 1.6;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.045, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      noise.connect(filter);
+      filter.connect(ng);
+      ng.connect(this.masterGain);
+      noise.start(now);
     }
   }
 

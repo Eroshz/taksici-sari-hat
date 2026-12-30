@@ -18,9 +18,13 @@ export interface TaxiExteriorRig {
 export interface CockpitRig {
   root: THREE.Group;
   steeringPivot: THREE.Group;
+  rightHandGroup: THREE.Group;
+  rightArmMesh: THREE.Mesh;
+  gearLeverPivot: THREE.Group;
+  gearKnobMat: THREE.MeshStandardMaterial;
   ornamentPivot: THREE.Group;
-  speedNeedle: THREE.Mesh;
-  rpmNeedle: THREE.Mesh;
+  speedNeedlePivot: THREE.Group;
+  rpmNeedlePivot: THREE.Group;
   rearMirrorPlane: THREE.Mesh;
   leftMirrorPlane: THREE.Mesh;
   rightMirrorPlane: THREE.Mesh;
@@ -57,6 +61,7 @@ export class MeshFactory {
     opacity: 0.34,
     depthWrite: false,
   });
+  private matCache = new Map<string, THREE.MeshStandardMaterial>();
 
   constructor(private textures: TextureFactory) {
     this.wheelGeo.rotateZ(Math.PI / 2);
@@ -79,7 +84,10 @@ export class MeshFactory {
   }
 
   private flatMat(color: THREE.ColorRepresentation, emissive = 0x000000, emissiveIntensity = 0): THREE.MeshStandardMaterial {
-    return new THREE.MeshStandardMaterial({
+    const key = `${String(color)}|${emissive}|${emissiveIntensity}`;
+    const existing = this.matCache.get(key);
+    if (existing) return existing;
+    const mat = new THREE.MeshStandardMaterial({
       color,
       roughness: 0.85,
       metalness: 0.05,
@@ -87,6 +95,8 @@ export class MeshFactory {
       emissiveIntensity,
       flatShading: true,
     });
+    this.matCache.set(key, mat);
+    return mat;
   }
 
   createDropShadow(w: number, d: number, y = 0.03): THREE.Mesh {
@@ -296,15 +306,22 @@ export class MeshFactory {
     root.add(speedDial, rpmDial);
 
     const needleMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-    const speedNeedle = this.box(0.01, 0.056, 0.008, needleMat, -0.32, 1.17, -0.65);
-    const rpmNeedle = this.box(0.01, 0.056, 0.008, needleMat, -0.12, 1.17, -0.65);
-    root.add(speedNeedle, rpmNeedle);
+    const speedNeedlePivot = new THREE.Group();
+    speedNeedlePivot.position.set(-0.32, 1.17, -0.65);
+    speedNeedlePivot.add(this.box(0.01, 0.052, 0.008, needleMat, 0, 0.022, 0));
+    speedNeedlePivot.add(this.box(0.022, 0.022, 0.012, darkPlastic, 0, 0, 0.003));
+
+    const rpmNeedlePivot = new THREE.Group();
+    rpmNeedlePivot.position.set(-0.12, 1.17, -0.65);
+    rpmNeedlePivot.add(this.box(0.01, 0.052, 0.008, needleMat, 0, 0.022, 0));
+    rpmNeedlePivot.add(this.box(0.022, 0.022, 0.012, darkPlastic, 0, 0, 0.003));
+    root.add(speedNeedlePivot, rpmNeedlePivot);
 
     // 3D Live Taksimetre unit mounted prominently center-dash (clear of right pedals!)
     const taksiScreenMat = new THREE.MeshBasicMaterial({ map: this.textures.taksimetreTexture });
     const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.14), taksiScreenMat);
     const taksiMount = new THREE.Group();
-    taksiMount.position.set(0.24, 1.19, -0.68);
+    taksiMount.position.set(0.28, 1.21, -0.68);
     taksiMount.rotation.y = -0.14;
     taksiMount.rotation.x = -0.06;
     taksiMount.add(this.box(0.39, 0.165, 0.08, darkPlastic));
@@ -312,9 +329,41 @@ export class MeshFactory {
     screenPlane.position.set(0, 0, 0.042);
     root.add(taksiMount);
 
-    // 3D Steering wheel + blocky blue-sleeved driver hands/arms (raised nicely into view)
+    // 3D Automatic Gear Shifter Console (clearly visible between wheel and Taksimetre!)
+    const shifterConsole = new THREE.Group();
+    shifterConsole.position.set(0.02, 0.99, -0.46);
+    shifterConsole.rotation.x = -0.22;
+    shifterConsole.add(this.box(0.18, 0.11, 0.24, darkPlastic, 0, -0.04, 0));
+    // Chrome bezel & PRND strip
+    shifterConsole.add(this.box(0.14, 0.02, 0.19, chromeMat, 0, 0.02, 0));
+    shifterConsole.add(this.box(0.06, 0.024, 0.15, this.flatMat('#09090B'), 0, 0.024, 0));
+    // Small glowing PRND dots on left side of gate
+    shifterConsole.add(this.box(0.016, 0.026, 0.016, this.flatMat('#EF4444', 0xef4444, 0.8), -0.048, 0.026, -0.05));
+    shifterConsole.add(this.box(0.016, 0.026, 0.016, this.flatMat('#FACC15', 0xfacc15, 0.6), -0.048, 0.026, -0.01));
+    shifterConsole.add(this.box(0.016, 0.026, 0.016, this.flatMat('#22C55E', 0x22c55e, 0.9), -0.048, 0.026, 0.03));
+
+    const gearLeverPivot = new THREE.Group();
+    gearLeverPivot.position.set(0, 0.02, 0);
+    // Chrome stalk
+    gearLeverPivot.add(this.box(0.024, 0.16, 0.024, chromeMat, 0, 0.08, 0));
+    // Sporty automatic shift knob with emissive pulse material
+    const gearKnobMat = new THREE.MeshStandardMaterial({
+      color: '#1E293B',
+      emissive: 0xfacc15,
+      emissiveIntensity: 0.12,
+      roughness: 0.4,
+      metalness: 0.2,
+    });
+    gearLeverPivot.add(this.box(0.064, 0.064, 0.072, gearKnobMat, 0, 0.175, 0));
+    // Yellow stripe & button cap on knob
+    gearLeverPivot.add(this.box(0.066, 0.018, 0.032, this.flatMat('#FACC15', 0xfacc15, 0.4), 0, 0.205, 0));
+    gearLeverPivot.add(this.box(0.022, 0.028, 0.026, chromeMat, -0.034, 0.175, -0.018));
+    shifterConsole.add(gearLeverPivot);
+    root.add(shifterConsole);
+
+    // 3D Steering wheel + blocky blue-sleeved driver left hand/arm
     const steeringPivot = new THREE.Group();
-    steeringPivot.position.set(-0.22, 1.07, -0.45);
+    steeringPivot.position.set(-0.26, 1.07, -0.45);
     steeringPivot.rotation.x = -0.28;
     const wheelRim = new THREE.Mesh(
       new THREE.TorusGeometry(0.18, 0.024, 8, 22),
@@ -328,19 +377,24 @@ export class MeshFactory {
     steeringPivot.add(this.box(0.05, 0.18, 0.028, chromeMat, 0, -0.09, 0));
     steeringPivot.add(this.box(0.11, 0.085, 0.04, darkPlastic, 0, -0.01, 0.01));
 
-    // Driver blocky hands/arms gripping 9 and 3 o'clock
+    // Driver left hand/arm stays anchored to steering wheel at 9 o'clock
     const sleeveMat = this.flatMat('#1D4ED8');
     const skinMat = this.flatMat('#FDBA74');
     steeringPivot.add(this.box(0.072, 0.076, 0.072, skinMat, -0.175, 0.02, 0.02));
-    steeringPivot.add(this.box(0.072, 0.076, 0.072, skinMat, 0.175, 0.02, 0.02));
     const armL = this.box(0.078, 0.078, 0.3, sleeveMat, -0.2, -0.05, 0.18);
     armL.rotation.x = 0.42;
     armL.rotation.y = 0.16;
-    const armR = this.box(0.078, 0.078, 0.3, sleeveMat, 0.2, -0.05, 0.18);
-    armR.rotation.x = 0.42;
-    armR.rotation.y = -0.16;
-    steeringPivot.add(armL, armR);
+    steeringPivot.add(armL);
     root.add(steeringPivot);
+
+    // Driver right hand/arm is articulated separately so it reaches over to shift the 3D automatic lever!
+    const rightHandGroup = new THREE.Group();
+    rightHandGroup.position.set(-0.085, 1.09, -0.43);
+    rightHandGroup.add(this.box(0.072, 0.076, 0.072, skinMat, 0, 0, 0));
+    root.add(rightHandGroup);
+
+    const rightArmMesh = this.box(0.078, 0.078, 0.32, sleeveMat, -0.05, 0.99, -0.25);
+    root.add(rightArmMesh);
 
     // Real-time Rear-View Mirror frame (top-center-right of landscape windshield)
     root.add(this.box(0.48, 0.15, 0.04, darkPlastic, 0.02, 1.67, -0.68));
@@ -429,9 +483,13 @@ export class MeshFactory {
     return {
       root,
       steeringPivot,
+      rightHandGroup,
+      rightArmMesh,
+      gearLeverPivot,
+      gearKnobMat,
       ornamentPivot,
-      speedNeedle,
-      rpmNeedle,
+      speedNeedlePivot,
+      rpmNeedlePivot,
       rearMirrorPlane,
       leftMirrorPlane,
       rightMirrorPlane,
@@ -787,5 +845,9 @@ export class MeshFactory {
     this.wheelGeo.dispose();
     this.shadowGeo.dispose();
     this.sharedShadowMat.dispose();
+    for (const mat of this.matCache.values()) {
+      mat.dispose();
+    }
+    this.matCache.clear();
   }
 }
