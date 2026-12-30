@@ -4,7 +4,10 @@ Yatay (**sensorLandscape**) 3D blok/voxel Türk Taksi Simülatörü — Three.js
 
 ## İndirme (Android APK)
 
-Hazır imzalı APK dosyasını telefonunuza indirmek için **[Releases](https://github.com/Eroshz/taksici-sari-hat/releases)** sayfasından **`taksici-sari-hat-v1.0.apk`** (`3.1 MB`, Android 7.0+ / `minSdk 24`, `targetSdk 35`) dosyasını indirip kurabilirsiniz.
+Hazır imzalı APK dosyasını telefonunuza tek tıkla indirmek için:
+
+- **[taksici-sari-hat-v1.0.apk (3.1 MB — Doğrudan İndir)](https://github.com/Eroshz/taksici-sari-hat/raw/v1.0.0/releases/taksici-sari-hat-v1.0.apk)**
+- Sürüm notları: [Releases v1.0.0](https://github.com/Eroshz/taksici-sari-hat/releases/tag/v1.0.0) (Android 7.0+ / `minSdk 24`, `targetSdk 35`, çevrimdışı, v2/v3 imzalı)
 
 ## Özellikler
 
